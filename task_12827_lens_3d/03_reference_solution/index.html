@@ -1,0 +1,833 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>VECTRA-50 f/1.4 — Optical Prime Showcase</title>
+<style>
+  :root {
+    --ink: #1b1916;
+    --ink-soft: rgba(27, 25, 22, 0.78);
+    --accent: #a83724;
+    --brass: #8c6020;
+    --glass: rgba(247, 244, 238, 0.76);
+    --glass-border: rgba(27, 25, 22, 0.14);
+    --active: #1b1916;
+    --active-ink: #f7f4ee;
+  }
+  body.stage-obsidian {
+    --ink: #f3f0e9;
+    --ink-soft: rgba(243, 240, 233, 0.80);
+    --accent: #ec6d4e;
+    --brass: #e0aa5c;
+    --glass: rgba(24, 26, 30, 0.70);
+    --glass-border: rgba(243, 240, 233, 0.16);
+    --active: #f3f0e9;
+    --active-ink: #14161a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Inter, Arial, sans-serif;
+    background: #dcd6ca; color: var(--ink);
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #gl:active { cursor: grabbing; }
+
+  .hud-tl { position: fixed; top: 34px; left: 40px; pointer-events: none; max-width: 440px; }
+  .eyebrow {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 8px; font-weight: 600;
+  }
+  .title { font-size: 40px; line-height: 1.04; font-weight: 500; letter-spacing: -0.025em; }
+  .subtitle { margin-top: 8px; font-size: 13.5px; color: var(--ink-soft); }
+
+  .hud-tr { position: fixed; top: 36px; right: 40px; text-align: right; pointer-events: none; }
+  .stat-row {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px; letter-spacing: 0.05em; color: var(--ink-soft); line-height: 1.78;
+  }
+  .stat-row strong { color: var(--ink); font-weight: 600; }
+
+  .sliders {
+    position: fixed; right: 40px; bottom: 96px; width: 214px;
+    display: flex; flex-direction: column; gap: 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px;
+    letter-spacing: 0.10em; text-transform: uppercase; color: var(--ink-soft);
+  }
+  .sl-head { display: flex; justify-content: space-between; margin-bottom: 5px; }
+  .sl-head strong { color: var(--ink); font-size: 11.5px; letter-spacing: 0.04em; text-transform: none; }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 100%; height: 2px;
+    background: var(--glass-border); border-radius: 2px; outline: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 13px; height: 13px;
+    border-radius: 50%; background: var(--ink); border: 2px solid var(--glass);
+    box-shadow: 0 2px 6px rgba(0,0,0,0.22);
+  }
+
+  .callout-lbl {
+    position: fixed; left: 40px; bottom: 96px; pointer-events: none;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px;
+    letter-spacing: 0.08em; color: var(--ink-soft); line-height: 1.78;
+  }
+  .callout-lbl strong { color: var(--ink); }
+
+  .dock {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 5px; padding: 6px 8px;
+    background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--glass-border); border-radius: 999px;
+    box-shadow: 0 12px 36px rgba(20, 18, 14, 0.10);
+    max-width: calc(100vw - 32px); overflow-x: auto; scrollbar-width: none;
+  }
+  .dock::-webkit-scrollbar { display: none; }
+  .sep { width: 1px; height: 18px; background: var(--glass-border); margin: 0 4px; flex: 0 0 auto; }
+  .btn {
+    border: 0; background: transparent; color: var(--ink-soft);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Inter, Arial, sans-serif;
+    font-size: 12px; font-weight: 500; padding: 7px 12px; border-radius: 999px;
+    cursor: pointer; white-space: nowrap; transition: background 0.2s, color 0.2s;
+  }
+  .btn:hover { color: var(--ink); background: rgba(128, 122, 112, 0.14); }
+  .btn.active { background: var(--active); color: var(--active-ink); }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; border: 1px solid rgba(128,128,128,0.4); }
+  .btn.spin-btn.active { background: rgba(168, 55, 36, 0.16); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+
+  body.clean-mode .hud-tl, body.clean-mode .hud-tr, body.clean-mode .sliders, body.clean-mode .callout-lbl, body.clean-mode .dock { display: none !important; }
+</style>
+</head>
+<body class="stage-gallery">
+<canvas id="gl"></canvas>
+
+<div class="hud-tl">
+  <div class="eyebrow">OPTICAL SYSTEM · SERIES 01</div>
+  <div class="title">VECTRA-50 f/1.4</div>
+  <div class="subtitle">CNC anodized aluminum · 9-blade iris · 3-group cutaway optics</div>
+</div>
+
+<div class="hud-tr">
+  <div class="stat-row">Focal <strong>50 mm</strong> · T-Stop <strong>1.45</strong></div>
+  <div class="stat-row">Cutaway <strong>3 lens groups</strong> · Filter <strong>Ø52 mm</strong></div>
+  <div class="stat-row">Iris <strong id="statIris">f/1.4 · wide open</strong></div>
+</div>
+
+<div class="callout-lbl">
+  <div><strong>M-BAYONET</strong> · Brushed brass rear flange</div>
+  <div><strong>AR COATING</strong> · MgF₂ emerald / violet rim</div>
+  <div><strong>WEIGHT</strong> · <span id="statMass">348 g machined</span></div>
+</div>
+
+<div class="sliders">
+  <div>
+    <div class="sl-head"><span>Aperture Iris</span><strong id="lblAp">f/1.4</strong></div>
+    <input type="range" id="rngAp" min="0" max="1" step="0.01" value="0" />
+  </div>
+  <div>
+    <div class="sl-head"><span>Optical Explode</span><strong id="lblEx">0%</strong></div>
+    <input type="range" id="rngEx" min="0" max="1" step="0.01" value="0" />
+  </div>
+</div>
+
+<div class="dock" id="dock">
+  <button class="btn active" data-finish="silver"><i class="swatch" style="background:#c5c3bd"></i>Silver</button>
+  <button class="btn" data-finish="obsidian"><i class="swatch" style="background:#17181b"></i>Black</button>
+  <button class="btn" data-finish="champagne"><i class="swatch" style="background:#bfa988"></i>Titanium</button>
+  <div class="sep"></div>
+  <button class="btn active" data-view="assembled">Assembled</button>
+  <button class="btn" data-view="optics">Optics</button>
+  <button class="btn" data-view="exploded">Exploded</button>
+  <div class="sep"></div>
+  <button class="btn" id="btnStage">Dark</button>
+  <button class="btn spin-btn" id="btnSpin">Spin</button>
+  <button class="btn" id="btnReset">Reset</button>
+</div>
+
+<script>
+(() => {
+"use strict";
+
+const canvas = document.getElementById("gl");
+const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, preserveDrawingBuffer: true });
+if (!gl) {
+  document.body.innerHTML = "<div style='padding:40px;font-family:sans-serif'>WebGL 2 is required to view VECTRA-50 f/1.4.</div>";
+  return;
+}
+if (new URLSearchParams(location.search).get("clean") === "1") document.body.classList.add("clean-mode");
+
+// ---- Math ----
+const v3 = {
+  sub: (a,b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]],
+  dot: (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+  cross: (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]],
+  norm: a => { const l = Math.hypot(a[0],a[1],a[2])||1; return [a[0]/l,a[1]/l,a[2]/l]; },
+};
+function m4Persp(fov, asp, n, f) {
+  const k = 1/Math.tan(fov*0.5), nf = 1/(n-f);
+  return new Float32Array([k/asp,0,0,0, 0,k,0,0, 0,0,(f+n)*nf,-1, 0,0,2*f*n*nf,0]);
+}
+function m4LookAt(eye, tgt, up) {
+  const z = v3.norm(v3.sub(eye,tgt)), x = v3.norm(v3.cross(up,z)), y = v3.cross(z,x);
+  return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0, -v3.dot(x,eye),-v3.dot(y,eye),-v3.dot(z,eye),1]);
+}
+function m4Mul(a,b) {
+  const o = new Float32Array(16);
+  for (let c=0;c<4;c++) for (let r=0;r<4;r++) o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];
+  return o;
+}
+function m4TransZ(z) { return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,z,1]); }
+function m4RotZTrans(tx, ty, tz, rotZ) {
+  const c = Math.cos(rotZ), s = Math.sin(rotZ);
+  return new Float32Array([c,s,0,0, -s,c,0,0, 0,0,1,0, tx,ty,tz,1]);
+}
+function m3FromRotZ(rotZ) {
+  const c = Math.cos(rotZ), s = Math.sin(rotZ);
+  return new Float32Array([c,s,0, -s,c,0, 0,0,1]);
+}
+const ID3 = new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+
+// ---- Shaders ----
+function makeProg(vs, fs) {
+  const comp = (t, src) => {
+    const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, comp(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, comp(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+const bgVS = `#version 300 es
+layout(location=0) in vec2 aPos;
+out vec2 vUv;
+void main() { vUv = aPos*0.5+0.5; gl_Position = vec4(aPos, 0.9999, 1.0); }`;
+
+const bgFS = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 fragColor;
+uniform float uDark; uniform vec2 uRes; uniform float uExplode;
+float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+void main(){
+  vec2 uv = vUv; float asp = uRes.x/max(1.0,uRes.y);
+  vec3 gTop = vec3(0.835, 0.812, 0.772), gMid = vec3(0.918, 0.898, 0.864), gBot = vec3(0.715, 0.686, 0.640);
+  vec3 oTop = vec3(0.048, 0.052, 0.060), oMid = vec3(0.106, 0.114, 0.128), oBot = vec3(0.032, 0.035, 0.042);
+  vec3 col = mix(mix(gBot,oBot,uDark), mix(gMid,oMid,uDark), smoothstep(0.02,0.52,uv.y));
+  col = mix(col, mix(gTop,oTop,uDark), smoothstep(0.55,1.0,uv.y));
+  vec2 sp = (uv - vec2(0.46,0.62))*vec2(asp,1.0);
+  col += mix(vec3(0.08,0.074,0.062), vec3(0.08,0.086,0.10), uDark)*exp(-dot(sp,sp)*2.1);
+  vec2 vg = (uv-0.5)*vec2(1.22,1.04);
+  col *= 1.0 - mix(0.16, 0.36, uDark)*smoothstep(0.28,1.05,length(vg));
+  // Richer grounded contact shadow directly beneath lens
+  vec2 sd = (uv - vec2(0.50, 0.28)) * vec2(asp/(1.15 + uExplode*0.72), 6.2);
+  float sh = exp(-dot(sd,sd)/0.068);
+  col *= 1.0 - sh*mix(0.42, 0.50, uDark);
+  col += (hash(gl_FragCoord.xy)-0.5)*0.006;
+  fragColor = vec4(col, 1.0);
+}`;
+
+const pbrVS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNorm;
+layout(location=2) in vec2 aUv;
+uniform mat4 uVP; uniform mat4 uModel; uniform mat3 uNormMat;
+out vec3 vWPos; out vec3 vWNorm; out vec2 vUv;
+void main(){
+  vec4 wp = uModel * vec4(aPos,1.0);
+  vWPos = wp.xyz;
+  vWNorm = normalize(uNormMat * aNorm);
+  vUv = aUv;
+  gl_Position = uVP * wp;
+}`;
+
+const pbrFS = `#version 300 es
+precision highp float;
+in vec3 vWPos; in vec3 vWNorm; in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec3 uCamPos; uniform vec3 uBaseColor;
+uniform float uRough; uniform float uMetal; uniform float uDark;
+uniform float uUseTex; uniform sampler2D uTex;
+uniform float uIsGlass; uniform float uAlpha; uniform float uAniso;
+uniform float uCoating; uniform float uGlassBoost;
+
+const float PI = 3.14159265359;
+
+vec3 envSoftbox(vec3 R, float rough) {
+  vec3 top = mix(vec3(0.40, 0.38, 0.36), vec3(0.15, 0.17, 0.21), uDark);
+  vec3 mid = mix(vec3(0.11, 0.11, 0.105), vec3(0.024, 0.028, 0.036), uDark);
+  vec3 bot = mix(vec3(0.20, 0.18, 0.16), vec3(0.036, 0.040, 0.048), uDark);
+  vec3 e = mix(bot, mid, smoothstep(-0.62, -0.05, R.y));
+  e = mix(e, top, smoothstep(0.18, 0.85, R.y));
+  float b = mix(0.025, 0.24, rough);
+  e += vec3(1.85, 1.78, 1.66) * smoothstep(0.87 - b, 0.985, dot(R, normalize(vec3(-0.34, 0.88, 0.33)))) * mix(1.0, 0.40, rough);
+  e += vec3(0.86, 0.96, 1.14) * smoothstep(0.88 - b, 0.99, dot(R, normalize(vec3(-0.82, 0.24, 0.52)))) * mix(0.95, 0.34, rough);
+  e += vec3(1.62, 1.36, 1.06) * smoothstep(0.87 - b*0.7, 0.985, dot(R, normalize(vec3(0.76, 0.34, -0.55)))) * mix(1.0, 0.30, rough);
+  return e;
+}
+
+float D_GGX(float ndh, float r){ float a=max(0.035,r*r), a2=a*a, d=ndh*ndh*(a2-1.0)+1.0; return a2/max(0.0001,PI*d*d); }
+float G_S(float ndv, float r){ float k=(r+1.0); k=k*k/8.0; return ndv/max(0.0001,ndv*(1.0-k)+k); }
+vec3 F_S(float c, vec3 F0){ return F0+(1.0-F0)*pow(clamp(1.0-c,0.0,1.0),5.0); }
+vec3 light(vec3 N, vec3 V, vec3 L, vec3 lc, vec3 base, float rough, float metal){
+  vec3 H = normalize(V+L);
+  float ndl = max(dot(N,L),0.0), ndv = max(dot(N,V),0.001), ndh = max(dot(N,H),0.0), hdv = max(dot(H,V),0.0);
+  vec3 F0 = mix(vec3(0.04), base, metal);
+  vec3 F = F_S(hdv, F0);
+  vec3 sp = (D_GGX(ndh,rough)*G_S(ndv,rough)*G_S(ndl,rough)*F)/max(0.001,4.0*ndv*ndl);
+  return ((1.0-F)*(1.0-metal)*base/PI + sp)*lc*ndl;
+}
+vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0); }
+
+void main(){
+  vec3 N = normalize(gl_FrontFacing ? vWNorm : -vWNorm);
+  vec3 V = normalize(uCamPos - vWPos);
+  vec3 R = reflect(-V, N);
+  float ndv = max(dot(N, V), 0.0);
+
+  vec3 baseSRGB = uBaseColor;
+  float rough = uRough;
+  if (uUseTex > 0.5) {
+    vec4 t = texture(uTex, vUv);
+    baseSRGB = mix(baseSRGB, t.rgb, t.a);
+    rough = mix(rough, 0.62, t.a * 0.8);
+  }
+  if (uAniso > 0.5) {
+    float brush = sin(vUv.y * 560.0) * 0.016 + sin(vUv.y * 1300.0 + 1.3) * 0.010;
+    rough = clamp(rough + brush, 0.08, 0.88);
+    baseSRGB *= (1.0 + brush * 1.3);
+  }
+
+  if (uIsGlass > 0.5) {
+    // Razor-sharp optical glass: vivid emerald/violet MgF2 crescent on curve, ultra-clear center revealing 9 crisp iris blades!
+    float rim = pow(clamp(1.0 - ndv, 0.0, 1.0), 3.6);
+    float crescent = smoothstep(0.18, 0.88, clamp(1.0 - ndv, 0.0, 1.0));
+    float phase = (vWPos.x * 0.62 - vWPos.y * 0.48) + uCoating * 2.2;
+    vec3 coatCol = mix(vec3(0.05, 0.88, 0.56), vec3(0.58, 0.16, 0.96), smoothstep(0.20, 0.80, sin(phase * 1.9) * 0.5 + 0.5));
+    vec3 H1 = normalize(V + normalize(vec3(-0.46, 0.72, 0.52)));
+    vec3 H2 = normalize(V + normalize(vec3( 0.62,-0.32, 0.72)));
+    float glint1 = smoothstep(0.958, 0.992, dot(N, H1)) * 1.55;
+    float glint2 = smoothstep(0.970, 0.995, dot(N, H2)) * 0.78;
+    vec3 envR = envSoftbox(R, 0.02);
+    vec3 col = envR * coatCol * rim * (1.15 + uGlassBoost * 0.85)
+             + coatCol * crescent * (0.08 + uGlassBoost * 0.22)
+             + vec3(0.98, 0.99, 1.0) * glint1
+             + vec3(0.68, 0.95, 0.88) * glint2;
+    float alpha = clamp(uAlpha + rim * 0.52 + crescent * (0.14 + uGlassBoost * 0.14) + glint1 * 0.42 + glint2 * 0.25, 0.02, 0.72);
+    fragColor = vec4(pow(aces(col), vec3(1.0/2.2)), alpha);
+    return;
+  }
+
+  vec3 lin = pow(clamp(baseSRGB, 0.0, 1.0), vec3(2.2));
+  vec3 lo = vec3(0.0);
+  lo += light(N,V,normalize(vec3(-0.42,0.74,0.52)), vec3(1.75,1.66,1.52), lin, rough, uMetal);
+  lo += light(N,V,normalize(vec3(-0.80,0.20,0.58)), vec3(0.50,0.58,0.72), lin, rough, uMetal);
+  lo += light(N,V,normalize(vec3(0.76,0.38,-0.52)), vec3(1.20,1.00,0.80), lin, rough, uMetal);
+  lo += light(N,V,normalize(vec3(0.18,-0.10,0.98)), vec3(0.16,0.16,0.15), lin, max(0.35,rough), uMetal);
+
+  vec3 F0 = mix(vec3(0.04), lin, uMetal);
+  vec3 envF = F_S(ndv, F0);
+  vec3 env = envSoftbox(R, rough);
+  float hemi = 0.44 + 0.56 * N.y;
+  float amb = mix(0.22, 0.11, uDark);
+  vec3 col = lo + (1.0-envF)*(1.0-uMetal)*lin*amb*hemi + env*envF*mix(0.88, 0.22, rough);
+  col += env * pow(1.0-ndv, 4.4) * mix(0.03, 0.10, uMetal);
+
+  fragColor = vec4(pow(aces(col), vec3(1.0/2.2)), uAlpha);
+}`;
+
+const progBG = makeProg(bgVS, bgFS);
+const progPBR = makeProg(pbrVS, pbrFS);
+
+// ---- Geometry Helpers ----
+function makeMesh(pos, norm, uv, idx) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const attach = (loc, data, sz) => {
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, sz, gl.FLOAT, false, 0, 0);
+  };
+  attach(0, pos, 3); attach(1, norm, 3); attach(2, uv, 2);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW);
+  return { vao, count: idx.length };
+}
+function makeQuad() {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  return { vao };
+}
+function makeLathe(profile, seg=128, knurl=null) {
+  const pos=[], norm=[], uv=[], idx=[];
+  const rings = profile.length;
+  for (let i=0; i<rings; i++) {
+    const [r0, z] = profile[i];
+    const pPrev = profile[Math.max(0,i-1)], pNext = profile[Math.min(rings-1,i+1)];
+    const dr = pNext[0]-pPrev[0], dz = pNext[1]-pPrev[1];
+    const nl0 = Math.hypot(dz, dr) || 1;
+    const nrBase = dz/nl0, nzBase = -dr/nl0;
+    const inKnurl = knurl && z >= knurl.z0 && z <= knurl.z1;
+    const vCoord = i / Math.max(1, rings-1);
+    for (let j=0; j<=seg; j++) {
+      const uCoord = j / seg;
+      const th = uCoord * Math.PI * 2;
+      let r = r0, nTan = 0;
+      if (inKnurl) {
+        const edgeFade = Math.min(1, (z-knurl.z0)/0.02, (knurl.z1-z)/0.02);
+        const wave = Math.sin(th * knurl.flutes);
+        // Crisp trapezoidal flat-top CNC machined flutes!
+        const sharp = Math.sign(wave) * Math.pow(Math.abs(wave), 0.36);
+        r += knurl.depth * sharp * edgeFade;
+        nTan = -knurl.depth * knurl.flutes * Math.cos(th * knurl.flutes) * edgeFade / Math.max(0.2, r0);
+      }
+      const c = Math.cos(th), s = Math.sin(th);
+      pos.push(r*c, r*s, z);
+      const nx = c*nrBase - s*nTan*0.88, ny = s*nrBase + c*nTan*0.88, nz = nzBase;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      norm.push(nx/nl, ny/nl, nz/nl);
+      uv.push(uCoord, vCoord);
+    }
+  }
+  const stride = seg + 1;
+  for (let i=0; i<rings-1; i++) for (let j=0; j<seg; j++) {
+    const a = i*stride+j, b = a+stride;
+    idx.push(a, b, a+1, b, b+1, a+1);
+  }
+  return makeMesh(pos, norm, uv, idx);
+}
+function makeBand(r, z0, z1, seg=128) { return makeLathe([[r, z0], [r, z1]], seg); }
+
+// Planar annulus front nameplate disc (guarantees upright crisp left-to-right arc typography!)
+function makeFrontDisc(rIn, rOut, z, seg=128) {
+  const pos=[], norm=[], uv=[], idx=[];
+  for (let j=0; j<=seg; j++) {
+    const th = (j / seg) * Math.PI * 2;
+    const c = Math.cos(th), s = Math.sin(th);
+    pos.push(rIn*c, rIn*s, z, rOut*c, rOut*s, z);
+    norm.push(0,0,1, 0,0,1);
+    uv.push(0.5 + 0.5*c*(rIn/rOut), 0.5 - 0.5*s*(rIn/rOut));
+    uv.push(0.5 + 0.5*c,            0.5 - 0.5*s);
+  }
+  for (let j=0; j<seg; j++) {
+    const a = j*2;
+    idx.push(a, a+1, a+2, a+1, a+3, a+2);
+  }
+  return makeMesh(pos, norm, uv, idx);
+}
+
+function makeGlassElement(r, zCenter, bulgeFront, bulgeBack, seg=72, rings=12) {
+  const prof = [];
+  for (let i=0; i<=rings; i++) {
+    const t = i/rings, rr = r*t;
+    prof.push([Math.max(0.005, rr), zCenter + bulgeFront*(1 - t*t)]);
+  }
+  for (let i=rings; i>=0; i--) {
+    const t = i/rings, rr = r*t;
+    prof.push([Math.max(0.005, rr), zCenter - 0.12 - bulgeBack*(1 - t*t)]);
+  }
+  return makeLathe(prof, seg);
+}
+
+// Crisp curved matte-graphite iris blade with subtle beveled leading edge highlight!
+function makeIrisBlade() {
+  const pos=[], norm=[], uv=[], idx=[];
+  const thick = 0.03;
+  const pts = [
+    [0.0, 0.0], [0.58, -0.10], [1.24, -0.02], [1.44, 0.42],
+    [1.18, 0.94], [0.64, 0.90], [0.18, 0.52]
+  ];
+  for (const side of [1, -1]) {
+    const base = pos.length/3, z = side*thick*0.5;
+    for (const [x,y] of pts) { pos.push(x,y,z); norm.push(0,0,side); uv.push(x,y); }
+    for (let i=1; i<pts.length-1; i++) {
+      if (side>0) idx.push(base, base+i, base+i+1);
+      else idx.push(base, base+i+1, base+i);
+    }
+  }
+  return makeMesh(pos, norm, uv, idx);
+}
+
+// Solid disk helper (dark optical sensor wall behind iris)
+function makeDisk(r, z, nz=1, seg=64) {
+  const pos=[0,0,z], norm=[0,0,nz], uv=[0.5,0.5], idx=[];
+  for (let i=0; i<=seg; i++) {
+    const th = (i/seg)*Math.PI*2;
+    pos.push(r*Math.cos(th), r*Math.sin(th), z);
+    norm.push(0,0,nz); uv.push(0.5,0.5);
+  }
+  for (let i=1; i<=seg; i++) {
+    if (nz>0) idx.push(0, i, i+1);
+    else idx.push(0, i+1, i);
+  }
+  return makeMesh(pos, norm, uv, idx);
+}
+
+// ---- Procedural Textures ----
+function makeTex(drawFn, w, h, clamp=false) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const ctx = c.getContext("2d"); ctx.clearRect(0, 0, w, h);
+  drawFn(ctx, w, h);
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, clamp ? gl.CLAMP_TO_EDGE : gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  return t;
+}
+
+// Upright polar circular front-ring text (NO upside-down mirrored letters at 12 o'clock!)
+function makePolarFrontRingTex() {
+  return makeTex((ctx, w, h) => {
+    const cx = w/2, cy = h/2, rText = w * 0.43;
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    function drawArcText(str, centerAngle, radius, clockwise, color, fontPx) {
+      ctx.save();
+      ctx.fillStyle = color;
+      ctx.font = `600 ${fontPx}px -apple-system, Helvetica Neue, Arial, sans-serif`;
+      const step = (fontPx * 0.72) / radius;
+      const start = centerAngle + (clockwise ? -1 : 1) * (str.length - 1) * 0.5 * step;
+      for (let i=0; i<str.length; i++) {
+        const ang = start + (clockwise ? 1 : -1) * i * step;
+        ctx.save();
+        ctx.translate(cx + Math.cos(ang)*radius, cy + Math.sin(ang)*radius);
+        // Upright! Top arc faces outward (+ang + pi/2), bottom arc faces inward (+ang - pi/2)
+        ctx.rotate(clockwise ? ang + Math.PI*0.5 : ang - Math.PI*0.5);
+        ctx.fillText(str[i], 0, 0);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    drawArcText("VECTRA-M   1:1.4 / 50   ASPH", -Math.PI/2, rText, true, "#f0ede6", 46);
+    drawArcText("Ø52  ·  MULTI-COATED  ·  00418", Math.PI/2, rText, false, "#df795e", 42);
+  }, 1024, 1024, true);
+}
+
+// Barrel scale textures centered right on u=0.04..0.18 (directly facing front-right 3/4 camera!)
+function makeBarrelScaleTex(ink, accent, items) {
+  return makeTex((ctx, w, h) => {
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillStyle = ink;
+    for (let i=0; i<64; i++) {
+      const x = (i / 64) * w;
+      const th = i % 4 === 0 ? 48 : 24;
+      ctx.globalAlpha = i % 4 === 0 ? 0.96 : 0.48;
+      ctx.fillRect(x - 1.5, 16, 3, th);
+    }
+    ctx.globalAlpha = 1.0;
+    for (const [u, txt, col, sz] of items) {
+      ctx.fillStyle = col || ink;
+      ctx.font = `700 ${sz || 76}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      ctx.fillText(txt, u * w, h * 0.64);
+    }
+  }, 2048, 256, false);
+}
+
+const TEX = {
+  front_ring: makePolarFrontRingTex(),
+  ap_dark: makeBarrelScaleTex("#171513", "#b03220", [
+    [0.03,"1.4","#b03220",88],[0.08,"2",null,80],[0.13,"2.8",null,76],[0.18,"4",null,80],
+    [0.24,"5.6",null,76],[0.30,"8",null,80],[0.36,"11",null,76],[0.42,"16",null,80],
+    [0.65,"1.4   2   2.8   4   5.6   8   16",null,54],[0.96,"16",null,76]
+  ]),
+  ap_light: makeBarrelScaleTex("#f4f1ea", "#ef7254", [
+    [0.03,"1.4","#ef7254",88],[0.08,"2",null,80],[0.13,"2.8",null,76],[0.18,"4",null,80],
+    [0.24,"5.6",null,76],[0.30,"8",null,80],[0.36,"11",null,76],[0.42,"16",null,80],
+    [0.65,"1.4   2   2.8   4   5.6   8   16",null,54],[0.96,"16",null,76]
+  ]),
+  foc_dark: makeBarrelScaleTex("#171513", "#b03220", [
+    [0.02,"0.45",null,72],[0.08,"0.6",null,76],[0.14,"1",null,80],[0.20,"2",null,80],
+    [0.26,"5",null,80],[0.32,"∞","#b03220",98],
+    [0.68,"0.45m   0.6   1   2   5   ∞",null,56],[0.96,"0.45",null,68]
+  ]),
+  foc_light: makeBarrelScaleTex("#f4f1ea", "#ef7254", [
+    [0.02,"0.45",null,72],[0.08,"0.6",null,76],[0.14,"1",null,80],[0.20,"2",null,80],
+    [0.26,"5",null,80],[0.32,"∞","#ef7254",98],
+    [0.68,"0.45m   0.6   1   2   5   ∞",null,56],[0.96,"0.45",null,68]
+  ]),
+};
+
+// ---- Build Sleek Proportioned Lens Assembly (slightly elongated prime silhouette + visible BRASS M-BAYONET!) ----
+const quad = makeQuad();
+
+// Group 0: Prominent Brushed Brass M-Bayonet Rear Flange (-2.68 .. -1.62) — clearly visible at rear tail!
+const mMountFlange = makeLathe([
+  [1.06,-2.66],[1.78,-2.66],[1.84,-2.58],[1.84,-2.08],[1.72,-2.00],[1.72,-1.64],[1.06,-1.64]
+], 128);
+const mMountLug = makeLathe([[1.80,-2.62],[1.92,-2.62],[1.92,-2.42],[1.80,-2.42]], 128, { z0:-2.60, z1:-2.44, flutes:6, depth:0.06 });
+const mRearElement = makeGlassElement(1.02, -1.92, 0.14, 0.22, 64, 10);
+const mSensorWall = makeDisk(1.30, -2.56, 1, 64);
+
+// Group 1: Aperture Control Ring w/ ACTIVE 72-flute CNC knurl + engraved f-stop band (-1.62 .. -0.66)
+const mApRing = makeLathe([
+  [1.14,-1.62],[1.68,-1.62],[1.74,-1.54],[1.74,-1.18],[1.82,-1.14],
+  [1.82,-1.10],[1.82,-0.98],[1.82,-0.86],[1.82,-0.74],[1.82,-0.70],
+  [1.76,-0.66],[1.14,-0.66]
+], 288, { z0: -1.12, z1: -0.72, flutes: 72, depth: 0.044 });
+const mApScale = makeBand(1.746, -1.56, -1.19, 128);
+
+// Group 2: Mid Barrel + Engraved Focus Distance Index Ring (-0.66 .. +0.36)
+const mMidBarrel = makeLathe([
+  [1.12,-0.66],[1.68,-0.66],[1.70,-0.58],[1.70,0.22],[1.74,0.28],[1.74,0.36],[1.12,0.36]
+], 128);
+const mFocusScale = makeBand(1.706, -0.52, -0.02, 128);
+const mAccentRing = makeLathe([[1.68,0.18],[1.76,0.18],[1.76,0.32],[1.68,0.32]], 128);
+const mMidGlass = makeGlassElement(1.06, -0.18, 0.22, 0.16, 64, 10);
+
+// Group 3: Sleek Wide CNC Knurled Focus Ring (+0.36 .. +1.42)
+const mFocusRing = makeLathe([
+  [1.18,0.36],[1.78,0.36],[1.84,0.44],[1.84,0.48],
+  [1.84,0.52],[1.84,0.68],[1.84,0.84],[1.84,1.00],[1.84,1.16],[1.84,1.30],[1.84,1.34],
+  [1.78,1.42],[1.18,1.42]
+], 384, { z0: 0.50, z1: 1.32, flutes: 96, depth: 0.048 });
+
+// Group 4: Stepped Optical Inner Baffle + Front Doublet Glass + Upright Polar Nameplate (+1.42 .. +2.06)
+const mBaffle = makeLathe([
+  [1.14,0.94],[1.36,0.94],[1.36,1.22],[1.24,1.28],[1.24,1.48],[1.38,1.56],[1.38,1.72],
+  [1.22,1.78],[1.22,1.94],[1.68,1.94],[1.74,1.88],[1.74,1.42],[1.18,1.42]
+], 128);
+const mFrontGlass = makeGlassElement(1.20, 1.56, 0.34, 0.14, 72, 12);
+const mFrontDisc = makeFrontDisc(1.21, 1.66, 1.948, 128);
+
+// Group 5: Sculpted Stepped Filter Rim & Lens Hood (+1.90 .. +2.48)
+const mFrontHood = makeLathe([
+  [1.62,1.86],[1.76,1.86],[1.82,1.96],[1.86,2.40],[1.80,2.48],[1.68,2.48],[1.62,2.40],[1.58,1.96],[1.62,1.86]
+], 128);
+
+// 9-Blade Curved Matte-Graphite Iris Diaphragm + subtle metallic inner edge ring
+const mBlade = makeIrisBlade();
+const mIrisEdge = makeLathe([[1.22,0.74],[1.36,0.74],[1.36,0.90],[1.22,0.90]], 72);
+const mMountRedDot = makeDisk(0.095, 0.0, 1, 20);
+
+// ---- Finish Presets ----
+const FINISHES = {
+  silver:    { body:[0.66,0.65,0.62], knurl:[0.54,0.53,0.50], rough:0.24, metal:0.92, texDark:true,  accent:[0.72,0.18,0.13], mass:"348 g machined" },
+  obsidian:  { body:[0.055,0.058,0.064], knurl:[0.036,0.038,0.044], rough:0.42, metal:0.48, texDark:false, accent:[0.86,0.22,0.15], mass:"348 g anodized" },
+  champagne: { body:[0.62,0.53,0.40], knurl:[0.50,0.42,0.31], rough:0.26, metal:0.92, texDark:true,  accent:[0.58,0.20,0.14], mass:"392 g titanium" },
+};
+
+const state = {
+  finish: "silver",
+  stage: "gallery",
+  view: "assembled",
+  aperture: 0.0,
+  explode: 0.0,
+  yaw: 0.94,
+  pitch: 0.20,
+  dist: 12.2,
+  spin: false,
+};
+
+const bgU = {
+  dark: gl.getUniformLocation(progBG,"uDark"),
+  res: gl.getUniformLocation(progBG,"uRes"),
+  ex: gl.getUniformLocation(progBG,"uExplode"),
+};
+const U = {};
+["uVP","uModel","uNormMat","uCamPos","uBaseColor","uRough","uMetal","uDark","uUseTex","uTex","uIsGlass","uAlpha","uAniso","uCoating","uGlassBoost"].forEach(k => U[k]=gl.getUniformLocation(progPBR,k));
+
+function draw(mesh, model, nm, color, rough, metal, opts={}) {
+  gl.bindVertexArray(mesh.vao);
+  gl.uniformMatrix4fv(U.uModel, false, model);
+  gl.uniformMatrix3fv(U.uNormMat, false, nm);
+  gl.uniform3fv(U.uBaseColor, color);
+  gl.uniform1f(U.uRough, rough);
+  gl.uniform1f(U.uMetal, metal);
+  gl.uniform1f(U.uUseTex, opts.tex ? 1.0 : 0.0);
+  if (opts.tex) { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, opts.tex); gl.uniform1i(U.uTex, 0); }
+  gl.uniform1f(U.uIsGlass, opts.glass ? 1.0 : 0.0);
+  gl.uniform1f(U.uAlpha, opts.alpha !== undefined ? opts.alpha : 1.0);
+  gl.uniform1f(U.uAniso, opts.aniso ? 1.0 : 0.0);
+  gl.uniform1f(U.uCoating, opts.coat || 0.0);
+  gl.uniform1f(U.uGlassBoost, opts.gboost || 0.0);
+  gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+}
+
+function fStopLabel(t) {
+  const stops = ["f/1.4","f/2","f/2.8","f/4","f/5.6","f/8","f/11","f/16"];
+  return stops[Math.min(stops.length-1, Math.round(t*(stops.length-1)))];
+}
+
+function updateUI() {
+  const fin = FINISHES[state.finish];
+  const fl = fStopLabel(state.aperture);
+  document.getElementById("lblAp").textContent = fl;
+  document.getElementById("lblEx").textContent = `${Math.round(state.explode*100)}%`;
+  document.getElementById("statIris").textContent = state.aperture < 0.15 ? `${fl} · wide open` : state.aperture > 0.85 ? `${fl} · stopped down` : `${fl} · 9 blades`;
+  document.getElementById("statMass").textContent = fin.mass;
+  document.getElementById("rngAp").value = state.aperture;
+  document.getElementById("rngEx").value = state.explode;
+  document.body.classList.toggle("stage-obsidian", state.stage === "obsidian");
+  document.getElementById("btnStage").textContent = state.stage === "gallery" ? "Dark" : "Light";
+  document.getElementById("btnSpin").classList.toggle("active", state.spin);
+  document.querySelectorAll("[data-finish]").forEach(b => b.classList.toggle("active", b.dataset.finish === state.finish));
+  document.querySelectorAll("[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === state.view));
+}
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.floor(window.innerWidth*dpr), h = Math.floor(window.innerHeight*dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, w, h);
+}
+
+function renderFrame() {
+  resize();
+  const w = canvas.width, h = canvas.height, asp = w/Math.max(1,h);
+  const dark = state.stage === "obsidian" ? 1.0 : 0.0;
+  const fin = FINISHES[state.finish];
+  const ex = state.explode;
+
+  const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+  const tgt = [0, -0.35, -0.10];
+  const cam = [tgt[0] + state.dist*Math.sin(state.yaw)*cp, tgt[1] + state.dist*sp, tgt[2] + state.dist*Math.cos(state.yaw)*cp];
+  const vp = m4Mul(m4Persp(Math.PI/5.2, asp, 0.2, 80), m4LookAt(cam, tgt, [0,1,0]));
+
+  gl.depthMask(true);
+  gl.clearDepth(1.0); gl.clearColor(0,0,0,1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
+  gl.useProgram(progBG); gl.bindVertexArray(quad.vao);
+  gl.uniform1f(bgU.dark, dark); gl.uniform2f(bgU.res, w, h); gl.uniform1f(bgU.ex, ex);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
+  gl.useProgram(progPBR);
+  gl.uniformMatrix4fv(U.uVP, false, vp);
+  gl.uniform3fv(U.uCamPos, cam);
+  gl.uniform1f(U.uDark, dark);
+
+  const zMount = m4TransZ(-ex * 2.2);
+  const zAp    = m4TransZ(-ex * 1.15);
+  const zMid   = m4TransZ(-ex * 0.20);
+  const zIris  = m4TransZ( ex * 0.55);
+  const zFocus = m4TransZ( ex * 1.25);
+  const zFront = m4TransZ( ex * 2.15);
+  const zHood  = m4TransZ( ex * 3.05);
+
+  const brass = [0.94, 0.58, 0.14];
+  const matteBlk = [0.022, 0.024, 0.028];
+  const apTex = fin.texDark ? TEX.ap_dark : TEX.ap_light;
+  const focTex = fin.texDark ? TEX.foc_dark : TEX.foc_light;
+
+  // Prominent Brushed Brass M-Bayonet Rear Flange + bayonet lugs + deep sensor wall
+  draw(mMountFlange, zMount, ID3, brass, 0.28, 0.90, { aniso: true });
+  draw(mMountLug, zMount, ID3, brass, 0.28, 0.90);
+  draw(mSensorWall, zMount, ID3, [0.012, 0.013, 0.016], 0.92, 0.04);
+  const dotM = new Float32Array([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,1.85,-2.15 - ex*2.2,1]);
+  draw(mMountRedDot, dotM, ID3, [0.82, 0.14, 0.10], 0.24, 0.08);
+
+  // Aperture ring + engraved f-stop scale
+  draw(mApRing, zAp, ID3, fin.knurl, fin.rough+0.03, fin.metal, { aniso: true });
+  draw(mApScale, zAp, ID3, fin.body, fin.rough, fin.metal, { tex: apTex, aniso: true });
+
+  // Mid barrel + focus index scale + engraved red accent ring
+  draw(mMidBarrel, zMid, ID3, fin.body, fin.rough, fin.metal, { aniso: true });
+  draw(mFocusScale, zMid, ID3, fin.body, fin.rough, fin.metal, { tex: focTex, aniso: true });
+  draw(mAccentRing, zMid, ID3, fin.accent, 0.26, 0.18);
+
+  // Internal 9-Blade Curved Graphite Iris Diaphragm (knife-sharp edges!)
+  const irisZ = 0.80 + ex * 0.55;
+  draw(mIrisEdge, zIris, ID3, [0.04, 0.042, 0.048], 0.65, 0.22);
+  const closedAng = 0.12 + state.aperture * 0.92;
+  for (let i=0; i<9; i++) {
+    const phi = (i/9)*Math.PI*2;
+    const pivotR = 1.24;
+    // Alternating subtle sheen so each of the 9 overlapping curved blades reads unmistakably!
+    const shade = (i % 2 === 0) ? [0.105, 0.110, 0.122] : [0.055, 0.058, 0.066];
+    const bm = m4RotZTrans(pivotR*Math.cos(phi), pivotR*Math.sin(phi), irisZ + (i%2)*0.016, phi + Math.PI*0.58 + closedAng);
+    draw(mBlade, bm, m3FromRotZ(phi + Math.PI*0.58 + closedAng), shade, 0.36, 0.54);
+  }
+
+  // Wide CNC 96-flute knurled focus ring
+  draw(mFocusRing, zFocus, ID3, fin.knurl, fin.rough+0.02, fin.metal, { aniso: true });
+
+  // Inner matte optical baffle & upright polar front ring nameplate
+  draw(mBaffle, zFront, ID3, matteBlk, 0.78, 0.06);
+  draw(mFrontDisc, zFront, ID3, [0.026, 0.028, 0.032], 0.82, 0.04, { tex: TEX.front_ring });
+
+  // Sculpted front filter rim & lens hood
+  draw(mFrontHood, zHood, ID3, fin.body, fin.rough, fin.metal, { aniso: true });
+
+  // Translucent multi-coated AR optical glass (ultra-clear center when assembled; vivid glass sheen when exploded!)
+  const gBoost = ex * 0.85;
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthMask(false);
+  draw(mRearElement, zMount, ID3, [0.2,0.8,0.6], 0.04, 0.0, { glass:true, alpha: ex > 0.15 ? 0.14 : 0.03, coat:0.9, gboost:gBoost });
+  draw(mMidGlass, zIris, ID3, [0.4,0.3,0.9], 0.04, 0.0, { glass:true, alpha: ex > 0.15 ? 0.16 : 0.02, coat:0.4, gboost:gBoost });
+  draw(mFrontGlass, zFront, ID3, [0.2,0.9,0.6], 0.04, 0.0, { glass:true, alpha: ex > 0.15 ? 0.14 : 0.04, coat:0.1, gboost:gBoost });
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+}
+
+// ---- Interaction ----
+let drag=false, lx=0, ly=0;
+canvas.addEventListener("pointerdown", e => { drag=true; lx=e.clientX; ly=e.clientY; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener("pointermove", e => {
+  if (!drag) return;
+  state.yaw -= (e.clientX - lx)*0.008;
+  state.pitch = Math.max(-0.95, Math.min(0.95, state.pitch + (e.clientY - ly)*0.007));
+  lx=e.clientX; ly=e.clientY; renderFrame();
+});
+canvas.addEventListener("pointerup", () => { drag=false; });
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  state.dist = Math.max(5.0, Math.min(20.0, state.dist*(1+e.deltaY*0.0011)));
+  renderFrame();
+}, { passive: false });
+
+document.querySelectorAll("[data-finish]").forEach(b => b.addEventListener("click", () => {
+  state.finish = b.dataset.finish; updateUI(); renderFrame();
+}));
+document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => {
+  const v = b.dataset.view;
+  state.view = v;
+  if (v==="assembled") { state.yaw=0.94; state.pitch=0.20; state.dist=12.2; state.explode=0; state.aperture=0.0; }
+  if (v==="optics")    { state.yaw=0.26; state.pitch=0.12; state.dist=11.0; state.explode=0; state.aperture=0.78; }
+  if (v==="exploded")  { state.yaw=1.06; state.pitch=0.18; state.dist=16.0; state.explode=0.92; state.aperture=0.45; }
+  updateUI(); renderFrame();
+}));
+document.getElementById("rngAp").addEventListener("input", e => { state.aperture=+e.target.value; updateUI(); renderFrame(); });
+document.getElementById("rngEx").addEventListener("input", e => {
+  state.explode=+e.target.value;
+  if (state.explode > 0.35) state.view = "exploded";
+  else if (state.view === "exploded") state.view = "assembled";
+  updateUI(); renderFrame();
+});
+document.getElementById("btnStage").addEventListener("click", () => { state.stage = state.stage==="gallery"?"obsidian":"gallery"; updateUI(); renderFrame(); });
+document.getElementById("btnSpin").addEventListener("click", () => { state.spin=!state.spin; updateUI(); });
+document.getElementById("btnReset").addEventListener("click", () => {
+  state.finish="silver"; state.stage="gallery"; state.view="assembled"; state.yaw=0.94; state.pitch=0.20; state.dist=12.2; state.explode=0; state.aperture=0.0; state.spin=false;
+  updateUI(); renderFrame();
+});
+
+window.lensApp = {
+  setState: o => { Object.assign(state, o); updateUI(); renderFrame(); },
+  getState: () => ({ ...state }),
+  renderNow: () => renderFrame(),
+};
+window.renderAtTime = t => { state.spin = false; state.yaw = 0.94 + t * 0.45; renderFrame(); };
+
+updateUI();
+renderFrame();
+let lt = performance.now();
+(function loop(now){
+  const dt = Math.min(0.05, (now-lt)/1000); lt = now;
+  if (state.spin && !drag) { state.yaw += dt * 0.34; renderFrame(); }
+  requestAnimationFrame(loop);
+})(lt);
+window.addEventListener("resize", renderFrame);
+})();
+</script>
+</body>
+</html>

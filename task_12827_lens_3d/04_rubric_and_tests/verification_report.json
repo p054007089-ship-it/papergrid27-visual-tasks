@@ -1,0 +1,17 @@
+{
+  "passed": 4,
+  "total": 4,
+  "checks": {
+    "F2_deterministic_exact": true,
+    "F4_clean_mode_hides_hud": true,
+    "F1_zero_console_errors": true,
+    "M1_state_diffs_gt_8": true
+  },
+  "diffs": {
+    "hero_vs_optics_iris": 21.01,
+    "hero_vs_exploded": 19.37,
+    "hero_vs_obsidian": 148.91
+  },
+  "determinism_sha256_prefix": "11ddf872dcfc6552",
+  "console_errors": []
+}
