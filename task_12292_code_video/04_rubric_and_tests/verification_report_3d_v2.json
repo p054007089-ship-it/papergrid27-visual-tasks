@@ -1,0 +1,50 @@
+{
+  "version": "2.0.0-blender-cycles-3d",
+  "renderer": "Blender 5.3.0 Cycles (Apple M6 GPU - 12 cores, METAL, OpenImageDenoise)",
+  "asset": "03_reference_solution/blender_3d/kepler_k1_3d_commercial_720p24.mp4",
+  "sha256": "bfde78b698870663f31609aee54e0857e5574b8b9adea6743517718b7c9d9180",
+  "video_stats": {
+    "width": 1280,
+    "height": 720,
+    "fps": 24.0,
+    "frames": 432,
+    "duration_sec": 18.0,
+    "vcodec": "h264",
+    "pix_fmt": "yuv420p",
+    "size_bytes": 6319975
+  },
+  "audio_stats": {
+    "acodec": "aac",
+    "sample_rate_hz": 48000,
+    "channels": 2,
+    "lufs_integrated": -14.50,
+    "true_peak_dbtp": -2.82,
+    "lra": 4.10,
+    "strict_tp_gate_le_minus2_5": true
+  },
+  "automated_checks": {
+    "zero_black_frames_d0_1": true,
+    "zero_silence_gt_0_5s_minus45dB": true,
+    "scene_diffs_gt_3": true,
+    "scene_diffs": [32.15, 65.33, 67.45, 58.04, 58.82],
+    "min_scene_diff": 32.15
+  },
+  "blind_visual_review": {
+    "hero_lookdev_v7_score": 89,
+    "hero_lookdev_v7_verdict": "PASS",
+    "composite_v2_sheet_score": 86,
+    "composite_v2_sheet_verdict": "PASS",
+    "breakdown": {
+      "composition_whitespace": 22,
+      "lighting_color": 23,
+      "pixel_detail": 21,
+      "typography_gates": 20
+    },
+    "note_18s_playback_and_audio_check": "Main agent inspected 18 frames @ 1 fps + synthesized audio track of final 48kHz MP4; external human ear check and live 24fps desktop monitor review remain NOT_VERIFIED."
+  },
+  "known_limitations": [
+    "Native output is 1280x720 @ 24fps (1080p/30fps re-render available from source on request).",
+    "Shot 2 bezel jewel rotates 10 detent steps while inner OLED 18:40 dial readout uses a static texture.",
+    "Audio is procedurally synthesized stereo mechanical foley (not live recorded studio samples)."
+  ]
+}

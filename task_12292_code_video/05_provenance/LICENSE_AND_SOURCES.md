@@ -1,8 +1,8 @@
 # 授权与素材来源说明（Provenance & AI Training Grant）
 
 ## 作品与代码归属
-- **全部源码、SVG 蓝图、渲染脚本、拟音合成算法、验收 Rubric 与示例视频** 均为 **PaperGrid27** 针对本任务独立原创编写，无任何第三方受版权保护代码、贴图、字体或音频。
-- **字体策略**：仅使用系统内置无衬线/等宽回退字体（`-apple-system, Helvetica Neue, Inter, Arial, sans-serif` 与 `ui-monospace, SFMono-Regular, Menlo, monospace`），无外网字体嵌入风险。
+- **全部源码（含单文件 Canvas 预览版与 Blender 5.3 Cycles Python 3D 建模/渲染/合成脚本）、程序化表盘纹理（`dial_*_v5.png`）、SVG 蓝图、拟音合成算法、验收 Rubric 与示例视频** 均为 **PaperGrid27** 针对本任务独立原创编写，无任何第三方受版权保护代码、贴图、字体文件或实录音轨。
+- **字体策略**：交互预览版使用系统内置回退字体栈；3D 短片后期合成调用宿主机系统字体（macOS `HelveticaNeue` / `Menlo`，Linux 回退至 `DejaVuSans` / `DejaVuSansMono`），仓库不打包任何第三方字体文件。
 - **品牌与数据声明**：「KEPLER K1」为虚构原创工业设计概念产品，不含真实生产数据、个人隐私、API 凭证或任何现有品牌商标。
 
 ## 许可授权
