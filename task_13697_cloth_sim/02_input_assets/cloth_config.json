@@ -1,0 +1,16 @@
+{
+  "grid": { "cols": 24, "rows": 18, "spacing_px": 24, "total_nodes": 432 },
+  "constraints": {
+    "types": ["structural", "shear", "bending"],
+    "default_iterations": 8,
+    "min_iterations": 2,
+    "max_iterations": 16
+  },
+  "presets": {
+    "silk": { "damping": 0.992, "iterations": 7, "color_rgb": [194, 86, 62], "trim_rgb": [228, 134, 96], "tear_limit": 2.35 },
+    "linen": { "damping": 0.986, "iterations": 10, "color_rgb": [199, 184, 158], "trim_rgb": [225, 214, 194], "tear_limit": 2.75 },
+    "canvas": { "damping": 0.978, "iterations": 14, "color_rgb": [78, 96, 108], "trim_rgb": [118, 136, 146], "tear_limit": 3.4 }
+  },
+  "collider": { "type": "sphere", "default_center": [470, 405, 18], "radius_px": 58 },
+  "stability_targets": { "max_stretch_pct": 80.0, "require_finite_coords": true, "reset_torn_count": 0 }
+}

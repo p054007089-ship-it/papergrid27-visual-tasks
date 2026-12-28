@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>ATELIER CLOTH — Real-Time Verlet Cloth Physics Lab</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: #E9E2D6; color: #1E1A16; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .wrap {
+    position: relative; width: 1280px; height: 720px; max-width: 100vw; max-height: 100vh;
+    box-shadow: 0 24px 80px rgba(48, 38, 28, 0.24);
+    background: #F3EFE8; overflow: hidden;
+  }
+  canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .panel {
+    position: absolute; top: 18px; right: 18px; width: 256px;
+    background: rgba(250, 247, 241, 0.88); backdrop-filter: blur(12px);
+    border: 1px solid rgba(30,26,22,0.14); border-radius: 12px; padding: 14px;
+    font-size: 12px; box-shadow: 0 8px 24px rgba(48,38,28,0.10);
+  }
+  .panel h1 { font-size: 13px; letter-spacing: 0.12em; margin-bottom: 2px; }
+  .panel .sub { font-size: 10px; color: #6E655A; margin-bottom: 10px; font-family: ui-monospace, Menlo, monospace; }
+  .ctrl { margin-bottom: 9px; }
+  .ctrl label { display: flex; justify-content: space-between; font-size: 11px; color: #4A4239; margin-bottom: 3px; }
+  .ctrl input[type=range] { width: 100%; accent-color: #B8523A; }
+  .btn-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 8px; }
+  .btn-row.two { grid-template-columns: 1fr 1fr; }
+  button {
+    border: 1px solid rgba(30,26,22,0.18); background: #FFFDF8; color: #1E1A16;
+    border-radius: 6px; padding: 5px 6px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  button.active { background: #B8523A; color: #FFF9F3; border-color: #B8523A; }
+  button.dark { background: #1E1A16; color: #F7F3EC; border-color: #1E1A16; }
+  .telemetry {
+    position: absolute; bottom: 16px; left: 18px;
+    background: rgba(250, 247, 241, 0.86); border: 1px solid rgba(30,26,22,0.12);
+    border-radius: 9px; padding: 8px 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: #3D362F;
+    display: flex; gap: 14px;
+  }
+  .telemetry span b { color: #B8523A; }
+  .title-tag {
+    position: absolute; top: 18px; left: 20px; pointer-events: none;
+  }
+  .title-tag .eyebrow { font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: #8C7F70; letter-spacing: 0.14em; }
+  .title-tag .name { font-size: 24px; font-weight: 700; color: #1E1A16; letter-spacing: -0.01em; }
+  .title-tag .hint { font-size: 11px; color: #6E655A; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <canvas id="c" width="1280" height="720"></canvas>
+  <div class="title-tag">
+    <div class="eyebrow">LABORATORY 03 · VERLET + CONSTRAINT SOLVER</div>
+    <div class="name">ATELIER CLOTH</div>
+    <div class="hint">Drag cloth or marble sphere · Switch Tear mode to cut links</div>
+  </div>
+  <div class="panel">
+    <h1>PARAMETERS</h1>
+    <div class="sub">24×18 · STRUCT / SHEAR / BEND</div>
+    <div class="ctrl"><label>View Mode</label>
+      <div class="btn-row">
+        <button id="mWeave" class="active">Weave</button>
+        <button id="mStrain">Strain</button>
+        <button id="mWire">Mesh</button>
+      </div>
+    </div>
+    <div class="ctrl"><label>Preset</label>
+      <div class="btn-row">
+        <button id="pSilk" class="active">Silk</button>
+        <button id="pLinen">Linen</button>
+        <button id="pCanvas">Canvas</button>
+      </div>
+    </div>
+    <div class="ctrl"><label>Interaction</label>
+      <div class="btn-row two">
+        <button id="iGrab" class="active">Grab / Sphere</button>
+        <button id="iTear">Tear Mode</button>
+      </div>
+    </div>
+    <div class="ctrl"><label>Wind Strength <span id="vWind">1.0</span></label><input id="sWind" type="range" min="0" max="3" step="0.1" value="1.0"></div>
+    <div class="ctrl"><label>Turbulence <span id="vTurb">0.6</span></label><input id="sTurb" type="range" min="0" max="2" step="0.1" value="0.6"></div>
+    <div class="ctrl"><label>Gravity <span id="vGrav">980</span></label><input id="sGrav" type="range" min="200" max="1800" step="20" value="980"></div>
+    <div class="ctrl"><label>Solver Iterations <span id="vIter">8</span></label><input id="sIter" type="range" min="2" max="16" step="1" value="8"></div>
+    <div class="btn-row two">
+      <button id="bPause">Pause</button>
+      <button id="bReset" class="dark">Reset Cloth</button>
+    </div>
+  </div>
+  <div class="telemetry" id="tel">
+    <span>NODES <b id="tNodes">432</b></span>
+    <span>LINKS <b id="tLinks">0</b></span>
+    <span>TORN <b id="tTorn">0</b></span>
+    <span>MAX STRETCH <b id="tStretch">0.0%</b></span>
+    <span>SIM <b id="tMs">0.0ms</b></span>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const W = 1280, H = 720;
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  const COLS = 24, ROWS = 18;
+  const SPACING = 24;
+  const START_X = 240, START_Y = 122;
+
+  const PRESETS = {
+    silk:   { damping: 0.992, iter: 7,  cA: [194, 86, 62],  cB: [228, 134, 96], tearLimit: 2.35 },
+    linen:  { damping: 0.986, iter: 10, cA: [199, 184, 158], cB: [225, 214, 194], tearLimit: 2.75 },
+    canvas: { damping: 0.978, iter: 14, cA: [78, 96, 108],  cB: [118, 136, 146], tearLimit: 3.4 },
+  };
+
+  let viewMode = 'weave';
+  let presetName = 'silk';
+  let interactMode = 'grab';
+  let paused = false;
+  let simTime = 0;
+  let wind = 1.0, turb = 0.6, gravity = 980, iterations = 8;
+  let tornCount = 0;
+  let maxStretchPct = 0;
+  let lastStepMs = 0;
+
+  let nodes = [];
+  let links = [];
+  let sphere = { x: 470, y: 405, r: 58, z: 18 };
+
+  function buildCloth() {
+    nodes = [];
+    links = [];
+    tornCount = 0;
+    maxStretchPct = 0;
+    simTime = 0;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const x = START_X + c * SPACING;
+        const y = START_Y + r * SPACING;
+        const z = Math.sin(c * 0.45) * 4 * (r / ROWS);
+        nodes.push({
+          x, y, z, px: x, py: y, pz: z,
+          pinned: r === 0 && (c % 2 === 0 || c === COLS - 1),
+          r, c
+        });
+      }
+    }
+    const idx = (r, c) => r * COLS + c;
+    const addLink = (a, b, kind, stiff) => {
+      const dx = nodes[b].x - nodes[a].x;
+      const dy = nodes[b].y - nodes[a].y;
+      links.push({ a, b, rest: Math.hypot(dx, dy), kind, stiff, active: true, strain: 0 });
+    };
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        if (c < COLS - 1) addLink(idx(r, c), idx(r, c + 1), 'struct', 1.0);
+        if (r < ROWS - 1) addLink(idx(r, c), idx(r + 1, c), 'struct', 1.0);
+        // Shear constraints prevent diamond collapse
+        if (c < COLS - 1 && r < ROWS - 1) {
+          addLink(idx(r, c), idx(r + 1, c + 1), 'shear', 0.65);
+          addLink(idx(r + 1, c), idx(r, c + 1), 'shear', 0.65);
+        }
+        // Bending constraints preserve natural drape curvature
+        if (c < COLS - 2) addLink(idx(r, c), idx(r, c + 2), 'bend', 0.35);
+        if (r < ROWS - 2) addLink(idx(r, c), idx(r + 2, c), 'bend', 0.35);
+      }
+    }
+    sphere = { x: 470, y: 405, r: 58, z: 18 };
+  }
+
+  function stepPhysics(dt) {
+    const t0 = performance.now();
+    simTime += dt;
+    const pr = PRESETS[presetName];
+    const dt2 = dt * dt;
+
+    // Verlet integration with coherent multi-octave wind gusts
+    for (const n of nodes) {
+      if (n.pinned) continue;
+      const vx = (n.x - n.px) * pr.damping;
+      const vy = (n.y - n.py) * pr.damping;
+      const vz = (n.z - n.pz) * pr.damping;
+      n.px = n.x; n.py = n.y; n.pz = n.z;
+
+      const gust = Math.sin(simTime * 1.9 + n.r * 0.25) * 0.55 + Math.cos(simTime * 3.7 + n.c * 0.31) * 0.45 * turb;
+      const wx = wind * (195 + gust * 220) * (0.3 + 0.7 * (n.r / ROWS));
+      const wz = wind * (135 * Math.sin(simTime * 2.4 + n.c * 0.4 + n.r * 0.2)) * (0.3 + 0.7 * (n.r / ROWS));
+
+      n.x += vx + wx * dt2;
+      n.y += vy + gravity * dt2;
+      n.z += vz + wz * dt2;
+    }
+
+    // Constraint relaxation
+    let maxS = 0;
+    for (let it = 0; it < iterations; it++) {
+      for (const l of links) {
+        if (!l.active) continue;
+        const a = nodes[l.a], b = nodes[l.b];
+        const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+        const d = Math.hypot(dx, dy, dz) || 0.0001;
+        const ratio = d / l.rest;
+        if (it === 0 && l.kind === 'struct' && ratio > pr.tearLimit * 1.45 && (wind > 2.2 || grabbing)) {
+          l.active = false; tornCount++; continue;
+        }
+        const diff = (d - l.rest) / d;
+        const k = l.stiff * 0.5;
+        if (a.pinned && !b.pinned) {
+          b.x -= dx * diff * l.stiff; b.y -= dy * diff * l.stiff; b.z -= dz * diff * l.stiff;
+        } else if (!a.pinned && b.pinned) {
+          a.x += dx * diff * l.stiff; a.y += dy * diff * l.stiff; a.z += dz * diff * l.stiff;
+        } else if (!a.pinned && !b.pinned) {
+          a.x += dx * diff * k; a.y += dy * diff * k; a.z += dz * diff * k;
+          b.x -= dx * diff * k; b.y -= dy * diff * k; b.z -= dz * diff * k;
+        }
+        if (it === iterations - 1 && l.kind === 'struct') {
+          l.strain = Math.abs(ratio - 1);
+          if (l.strain > maxS) maxS = l.strain;
+        }
+      }
+      // Marble sphere collision + floor clamp
+      for (const n of nodes) {
+        if (n.pinned) continue;
+        const dx = n.x - sphere.x, dy = n.y - sphere.y, dz = n.z - sphere.z;
+        const d = Math.hypot(dx, dy, dz);
+        const minD = sphere.r + 5;
+        if (d < minD && d > 0.0001) {
+          const push = (minD - d) / d;
+          n.x += dx * push; n.y += dy * push; n.z += dz * push;
+        }
+        if (n.y > H - 46) n.y = H - 46;
+        if (n.x < 18) n.x = 18;
+        if (n.x > W - 18) n.x = W - 18;
+      }
+    }
+    maxStretchPct = maxS * 100;
+    lastStepMs = performance.now() - t0;
+  }
+
+  function strainColor(s) {
+    const t = Math.max(0, Math.min(1, s / 0.16));
+    const r = Math.round(46 + t * 204);
+    const g = Math.round(138 + (1 - Math.abs(t - 0.5) * 2) * 84 - t * 65);
+    const b = Math.round(192 * (1 - t) + 46 * t);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  function hasQuadLinks(r, c) {
+    // Only render quad if adjacent structural links are intact
+    const i00 = r * COLS + c, i10 = r * COLS + (c + 1), i01 = (r + 1) * COLS + c, i11 = (r + 1) * COLS + (c + 1);
+    const pairOk = (u, v) => links.some(l => l.active && l.kind === 'struct' && ((l.a === u && l.b === v) || (l.a === v && l.b === u)));
+    return pairOk(i00, i10) && pairOk(i00, i01) && pairOk(i10, i11) && pairOk(i01, i11);
+  }
+  function quadStrain(r, c) {
+    const i00 = r * COLS + c, i10 = r * COLS + (c + 1), i01 = (r + 1) * COLS + c;
+    let s = 0, cnt = 0;
+    for (const l of links) {
+      if (l.active && l.kind === 'struct' && ((l.a === i00 && l.b === i10) || (l.a === i00 && l.b === i01))) {
+        s += l.strain; cnt++;
+      }
+    }
+    return cnt ? s / cnt : 0;
+  }
+
+  // Fast adjacency lookup for intact structural edges
+  function buildAdjMap() {
+    const m = new Map();
+    for (const l of links) {
+      if (l.kind !== 'struct' || !l.active) continue;
+      const k = l.a < l.b ? `${l.a}:${l.b}` : `${l.b}:${l.a}`;
+      m.set(k, l.strain);
+    }
+    return m;
+  }
+
+  function render() {
+    // Warm sunlit gallery backdrop
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#F6F2EA');
+    bg.addColorStop(0.65, '#ECE5D8');
+    bg.addColorStop(1, '#DED5C5');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // Subtle gallery floor plinth & soft window diagonal
+    ctx.fillStyle = 'rgba(255, 252, 244, 0.42)';
+    ctx.beginPath(); ctx.moveTo(110, 0); ctx.lineTo(540, 0); ctx.lineTo(340, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#DDD4C3'; ctx.fillRect(0, H - 46, W, 46);
+    ctx.strokeStyle = 'rgba(40,32,24,0.12)'; ctx.beginPath(); ctx.moveTo(0, H - 46); ctx.lineTo(W, H - 46); ctx.stroke();
+
+    // Floor contact shadow under cloth
+    const sh = ctx.createRadialGradient(515, H - 34, 40, 515, H - 34, 340);
+    sh.addColorStop(0, 'rgba(65,52,38,0.22)'); sh.addColorStop(1, 'rgba(65,52,38,0)');
+    ctx.fillStyle = sh; ctx.beginPath(); ctx.ellipse(515, H - 34, 340, 26, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Brushed brass hanging rod
+    const rodX0 = START_X - 42, rodX1 = START_X + (COLS - 1) * SPACING + 42;
+    const rg = ctx.createLinearGradient(0, START_Y - 12, 0, START_Y + 8);
+    rg.addColorStop(0, '#F4D89E'); rg.addColorStop(0.45, '#C79A4D'); rg.addColorStop(1, '#705121');
+    ctx.fillStyle = rg;
+    ctx.beginPath(); ctx.roundRect(rodX0, START_Y - 9, rodX1 - rodX0, 14, 7); ctx.fill();
+    // End finials
+    for (const ex of [rodX0 - 6, rodX1 + 6]) {
+      ctx.fillStyle = '#9D7533';
+      ctx.beginPath(); ctx.arc(ex, START_Y - 2, 11, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Draw marble sphere behind cloth if z < 0, else mark front
+    const drawSphere = () => {
+      const sg = ctx.createRadialGradient(sphere.x - 18, sphere.y - 22, 8, sphere.x, sphere.y, sphere.r);
+      sg.addColorStop(0, '#FFFFFF'); sg.addColorStop(0.35, '#D8D4CC'); sg.addColorStop(0.8, '#8E8A82'); sg.addColorStop(1, '#4A4741');
+      ctx.fillStyle = sg;
+      ctx.beginPath(); ctx.arc(sphere.x, sphere.y, sphere.r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 1.5; ctx.stroke();
+    };
+    drawSphere();
+
+    // Draw cloth quads or mesh
+    const pr = PRESETS[presetName];
+    const adj = buildAdjMap();
+    const edge = (u, v) => adj.get(u < v ? `${u}:${v}` : `${v}:${u}`);
+
+    if (viewMode === 'weave' || viewMode === 'strain') {
+      const lightDir = { x: -0.55, y: -0.45, z: 0.7 };
+      for (let r = 0; r < ROWS - 1; r++) {
+        for (let c = 0; c < COLS - 1; c++) {
+          const i00 = r * COLS + c, i10 = i00 + 1, i01 = i00 + COLS, i11 = i01 + 1;
+          const s1 = edge(i00, i10), s2 = edge(i00, i01), s3 = edge(i10, i11), s4 = edge(i01, i11);
+          if (s1 === undefined || s2 === undefined || s3 === undefined || s4 === undefined) continue;
+          const p00 = nodes[i00], p10 = nodes[i10], p01 = nodes[i01], p11 = nodes[i11];
+          // Surface normal lighting
+          const ux = p10.x - p00.x, uy = p10.y - p00.y, uz = p10.z - p00.z;
+          const vx = p01.x - p00.x, vy = p01.y - p00.y, vz = p01.z - p00.z;
+          let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+          const nl = Math.hypot(nx, ny, nz) || 1;
+          nx /= nl; ny /= nl; nz /= nl;
+          if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+          const diff = Math.max(0.28, nx * lightDir.x + ny * lightDir.y + nz * lightDir.z);
+
+          ctx.beginPath();
+          ctx.moveTo(p00.x, p00.y); ctx.lineTo(p10.x, p10.y);
+          ctx.lineTo(p11.x, p11.y); ctx.lineTo(p01.x, p01.y);
+          ctx.closePath();
+
+          if (viewMode === 'strain') {
+            ctx.fillStyle = strainColor((s1 + s2 + s3 + s4) * 0.25);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(20,24,30,0.18)'; ctx.lineWidth = 0.7; ctx.stroke();
+          } else {
+            const stripe = ((r % 2 === 0) !== (c % 2 === 0)) ? 0.975 : 1.022;
+            const base = ((r === ROWS - 2) || (r === ROWS - 3 && presetName === 'silk')) ? pr.cB : pr.cA;
+            const cr = Math.min(255, Math.round(base[0] * diff * 1.18 * stripe));
+            const cg = Math.min(255, Math.round(base[1] * diff * 1.18 * stripe));
+            const cb = Math.min(255, Math.round(base[2] * diff * 1.18 * stripe));
+            ctx.fillStyle = `rgb(${cr},${cg},${cb})`;
+            ctx.fill();
+            ctx.strokeStyle = `rgb(${cr},${cg},${cb})`;
+            ctx.lineWidth = 0.8; ctx.stroke();
+          }
+        }
+      }
+      // Subtle crisp brass grommet pins along top row
+      for (const n of nodes) {
+        if (!n.pinned) continue;
+        ctx.fillStyle = '#F2D28E'; ctx.strokeStyle = '#6A4C1E'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(n.x, n.y, 4.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+    } else {
+      // Pure structural + shear wire view
+      for (const l of links) {
+        if (!l.active || l.kind === 'bend') continue;
+        const a = nodes[l.a], b = nodes[l.b];
+        ctx.strokeStyle = l.kind === 'struct' ? '#2A2520' : 'rgba(184, 82, 58, 0.36)';
+        ctx.lineWidth = l.kind === 'struct' ? 1.5 : 0.9;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+    }
+
+    // Telemetry update
+    const activeLinks = links.reduce((acc, l) => acc + (l.active ? 1 : 0), 0);
+    document.getElementById('tNodes').textContent = nodes.length;
+    document.getElementById('tLinks').textContent = activeLinks;
+    document.getElementById('tTorn').textContent = tornCount;
+    document.getElementById('tStretch').textContent = `${maxStretchPct.toFixed(1)}%`;
+    document.getElementById('tMs').textContent = `${lastStepMs.toFixed(1)}ms`;
+  }
+
+  // Pointer interaction (grab cloth node, drag sphere, or tear links)
+  let grabbing = false, dragSphere = false, grabNode = null, lastPtr = null;
+  function getXY(e) {
+    const r = canvas.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * (W / r.width), y: (e.clientY - r.top) * (H / r.height) };
+  }
+  function tearNear(x, y, rad = 22) {
+    let cut = 0;
+    for (const l of links) {
+      if (!l.active) continue;
+      const a = nodes[l.a], b = nodes[l.b];
+      const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5;
+      if (Math.hypot(mx - x, my - y) <= rad) { l.active = false; tornCount++; cut++; }
+    }
+    return cut;
+  }
+  canvas.addEventListener('pointerdown', (e) => {
+    const pt = getXY(e); lastPtr = pt;
+    if (interactMode === 'tear' || e.button === 2) {
+      grabbing = true; tearNear(pt.x, pt.y, 26); return;
+    }
+    if (Math.hypot(pt.x - sphere.x, pt.y - sphere.y) <= sphere.r + 8) {
+      dragSphere = true; return;
+    }
+    let best = null, bd = 48;
+    for (const n of nodes) {
+      if (n.pinned) continue;
+      const d = Math.hypot(n.x - pt.x, n.y - pt.y);
+      if (d < bd) { bd = d; best = n; }
+    }
+    if (best) { grabNode = best; grabbing = true; }
+  });
+  window.addEventListener('pointermove', (e) => {
+    const pt = getXY(e);
+    if (dragSphere) { sphere.x = pt.x; sphere.y = Math.min(H - sphere.r - 46, pt.y); }
+    else if (interactMode === 'tear' && grabbing) { tearNear(pt.x, pt.y, 22); }
+    else if (grabNode) { grabNode.x = pt.x; grabNode.y = pt.y; grabNode.px = pt.x; grabNode.py = pt.y; }
+    lastPtr = pt;
+  });
+  window.addEventListener('pointerup', () => { grabbing = false; dragSphere = false; grabNode = null; });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  // UI wiring
+  const bindGroup = (ids, fn) => ids.forEach(id => {
+    document.getElementById(id).addEventListener('click', () => {
+      ids.forEach(i => document.getElementById(i).classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      fn(id);
+    });
+  });
+  bindGroup(['mWeave','mStrain','mWire'], id => { viewMode = id === 'mWeave' ? 'weave' : id === 'mStrain' ? 'strain' : 'wire'; });
+  bindGroup(['pSilk','pLinen','pCanvas'], id => {
+    presetName = id === 'pSilk' ? 'silk' : id === 'pLinen' ? 'linen' : 'canvas';
+    iterations = PRESETS[presetName].iter;
+    document.getElementById('sIter').value = iterations;
+    document.getElementById('vIter').textContent = iterations;
+  });
+  bindGroup(['iGrab','iTear'], id => { interactMode = id === 'iGrab' ? 'grab' : 'tear'; });
+  document.getElementById('sWind').addEventListener('input', e => { wind = +e.target.value; document.getElementById('vWind').textContent = wind.toFixed(1); });
+  document.getElementById('sTurb').addEventListener('input', e => { turb = +e.target.value; document.getElementById('vTurb').textContent = turb.toFixed(1); });
+  document.getElementById('sGrav').addEventListener('input', e => { gravity = +e.target.value; document.getElementById('vGrav').textContent = gravity; });
+  document.getElementById('sIter').addEventListener('input', e => { iterations = +e.target.value; document.getElementById('vIter').textContent = iterations; });
+  document.getElementById('bPause').addEventListener('click', e => { paused = !paused; e.target.textContent = paused ? 'Resume' : 'Pause'; });
+  document.getElementById('bReset').addEventListener('click', () => { buildCloth(); render(); });
+
+  // Deterministic QA API
+  window.__CLOTH_DEBUG__ = {
+    reset: () => { buildCloth(); render(); },
+    setMode: (m) => { viewMode = m; render(); },
+    setPreset: (p) => { presetName = p; iterations = PRESETS[p].iter; render(); },
+    setWind: (w) => { wind = w; },
+    stepFixed: (frames, dt = 1/60) => { for (let i = 0; i < frames; i++) stepPhysics(dt); render(); },
+    tearAt: (x, y, rad = 36) => { const cut = tearNear(x, y, rad); render(); return cut; },
+    getMetrics: () => ({
+      nodes: nodes.length,
+      activeLinks: links.filter(l => l.active).length,
+      tornCount,
+      maxStretchPct: Number(maxStretchPct.toFixed(3)),
+      allFinite: nodes.every(n => Number.isFinite(n.x) && Number.isFinite(n.y) && Number.isFinite(n.z)),
+      maxCoord: Math.max(...nodes.map(n => Math.max(Math.abs(n.x), Math.abs(n.y))))
+    })
+  };
+
+  buildCloth();
+  for (let i = 0; i < 40; i++) stepPhysics(1 / 60); // Warm initial natural drape
+  render();
+
+  function loop() {
+    if (!paused) stepPhysics(1 / 60);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

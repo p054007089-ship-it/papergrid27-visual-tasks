@@ -1,0 +1,42 @@
+{
+  "checks": {
+    "Q1_zero_console_errors": true,
+    "Q2_all_nodes_finite": true,
+    "Q3_bounded_stretch_and_coords": true,
+    "Q4_tear_removes_links": true,
+    "P6_reset_restores_all": true,
+    "Q5_mode_visual_diffs_gt_4": true
+  },
+  "metrics_weave": {
+    "nodes": 432,
+    "activeLinks": 2384,
+    "tornCount": 0,
+    "maxStretchPct": 7.791,
+    "allFinite": true,
+    "maxCoord": 792
+  },
+  "metrics_torn": {
+    "nodes": 432,
+    "activeLinks": 2311,
+    "tornCount": 73,
+    "maxStretchPct": 6.003,
+    "allFinite": true,
+    "maxCoord": 795.4314986057633
+  },
+  "metrics_reset": {
+    "nodes": 432,
+    "activeLinks": 2384,
+    "tornCount": 0,
+    "maxStretchPct": 0,
+    "allFinite": true,
+    "maxCoord": 792
+  },
+  "diffs": [
+    23.33,
+    21.82,
+    6.56
+  ],
+  "console_errors": [],
+  "passed": 6,
+  "total": 6
+}

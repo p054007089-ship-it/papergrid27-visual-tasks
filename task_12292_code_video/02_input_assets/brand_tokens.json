@@ -1,0 +1,49 @@
+{
+  "product": "KEPLER K1",
+  "tagline": "Focus, turned by hand.",
+  "category": "Precision Tactile Rotary Desk Timer",
+  "video": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "duration_seconds": 18.0,
+    "total_frames": 540,
+    "target_lufs": -14.0,
+    "max_true_peak_db": -1.0
+  },
+  "palette": {
+    "studio_bg_top": "#EFECE5",
+    "studio_bg_bottom": "#DDD7CB",
+    "travertine_shadow": "#B9B0A0",
+    "ink_primary": "#1A1816",
+    "ink_muted": "#5C564E",
+    "anodized_light": "#D7D8D6",
+    "anodized_mid": "#9FA3A6",
+    "anodized_dark": "#4A4E52",
+    "brass_highlight": "#E1B873",
+    "brass_shadow": "#8D6A35",
+    "amber_led": "#E86E24",
+    "amber_glow": "#FFB067",
+    "callout_line": "#7E776C"
+  },
+  "layers": [
+    { "id": "sapphire", "name": "Sapphire Glass", "zh": "蓝宝石表镜", "explode_offset_px": -165 },
+    { "id": "bezel", "name": "Anodized Bezel", "zh": "阳极氧化铝表圈", "explode_offset_px": -82 },
+    { "id": "brass_ring", "name": "60-Detent Brass Ring", "zh": "60 格黄铜棘轮", "explode_offset_px": 0 },
+    { "id": "haptic_core", "name": "Haptic Coil Core", "zh": "触觉震动线圈", "explode_offset_px": 82 },
+    { "id": "base", "name": "Weighted Steel Base", "zh": "218g 配重底座", "explode_offset_px": 162 }
+  ],
+  "specs": [
+    { "value": "60", "unit": "DETENTS", "desc": "Machined brass click ring" },
+    { "value": "90", "unit": "DAYS", "desc": "USB-C single charge standby" },
+    { "value": "218", "unit": "GRAMS", "desc": "Unibody aluminum & steel base" }
+  ],
+  "timeline_scenes": [
+    { "id": 1, "name": "Studio Awakening", "start": 0.0, "end": 2.8 },
+    { "id": 2, "name": "Detent Rotation", "start": 2.8, "end": 6.0 },
+    { "id": 3, "name": "Exploded Cutaway", "start": 6.0, "end": 9.8 },
+    { "id": 4, "name": "Magnetic Reassembly", "start": 9.8, "end": 13.0 },
+    { "id": 5, "name": "Specs Strip", "start": 13.0, "end": 15.8 },
+    { "id": 6, "name": "Hero Lockup", "start": 15.8, "end": 18.0 }
+  ]
+}

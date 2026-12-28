@@ -1,0 +1,76 @@
+{
+  "checks": {
+    "G6_starts_on_title": true,
+    "Q2_combat_active_entities": true,
+    "Q4_boss_spawned": true,
+    "Q3_emp_clears_bullets": true,
+    "G6_clean_retry_reset": true,
+    "Q1_zero_console_errors": true,
+    "Q5_visual_state_diffs_gt_4_5": true
+  },
+  "state_wave1": {
+    "phase": "playing",
+    "wave": 1,
+    "score": 360,
+    "kills": 2,
+    "grazes": 3,
+    "combo": 2,
+    "player": {
+      "x": 640,
+      "y": 576,
+      "hp": 3,
+      "heat": 49.40000000000014,
+      "emp": 92
+    },
+    "enemies": 5,
+    "eBullets": 5,
+    "hasBoss": false,
+    "bossHp": 0
+  },
+  "boss_before_emp": {
+    "phase": "playing",
+    "wave": 4,
+    "score": 600,
+    "kills": 2,
+    "grazes": 6,
+    "combo": 1,
+    "player": {
+      "x": 640,
+      "y": 576,
+      "hp": 2,
+      "heat": 71.73173333333352,
+      "emp": 100
+    },
+    "enemies": 0,
+    "eBullets": 11,
+    "hasBoss": true,
+    "bossHp": 852
+  },
+  "boss_after_emp": {
+    "phase": "playing",
+    "wave": 4,
+    "score": 600,
+    "kills": 2,
+    "grazes": 6,
+    "combo": 1,
+    "player": {
+      "x": 640,
+      "y": 576,
+      "hp": 2,
+      "heat": 9.532800000000158,
+      "emp": 0
+    },
+    "enemies": 0,
+    "eBullets": 5,
+    "hasBoss": true,
+    "bossHp": 817
+  },
+  "diffs": [
+    8.04,
+    5.72,
+    8.85
+  ],
+  "console_errors": [],
+  "passed": 7,
+  "total": 7
+}

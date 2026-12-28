@@ -1,0 +1,5 @@
+brief_*.json
+*.wav
+*raw.mp4
+__pycache__/
+.DS_Store

@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>KEPLER K1 — Focus, turned by hand.</title>
+<style>
+  :root {
+    --bg: #E5DFD4;
+    --ink: #1A1816;
+    --muted: #5C564E;
+    --accent: #E86E24;
+    --panel: rgba(246, 243, 237, 0.88);
+    --border: rgba(26, 24, 22, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #1C1A17;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    color: var(--ink);
+    overflow: hidden;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .stage-wrap {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: #1C1A17;
+  }
+  canvas#film {
+    width: min(100vw, 177.7778vh);
+    height: min(100vh, 56.25vw);
+    display: block;
+    background: #EFECE5;
+    box-shadow: 0 28px 90px rgba(0, 0, 0, 0.45);
+  }
+  body.clean .stage-wrap, body.clean { background: #EFECE5; }
+  body.clean canvas#film {
+    width: 100vw !important; height: 100vh !important;
+    box-shadow: none !important;
+  }
+  body.clean .hud { display: none !important; }
+  .hud {
+    position: fixed;
+    bottom: 22px; left: 50%; transform: translateX(-50%);
+    width: min(860px, calc(100vw - 32px));
+    background: var(--panel);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 14px;
+    display: flex; align-items: center; gap: 12px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
+    z-index: 10;
+  }
+  .hud button {
+    border: 1px solid var(--border);
+    background: #FFFDF9;
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px; font-weight: 600; letter-spacing: 0.04em;
+    cursor: pointer; white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .hud button:hover { background: #F0ECE3; border-color: rgba(26,24,22,0.3); }
+  .hud button.primary { background: var(--ink); color: #F7F4EE; border-color: var(--ink); }
+  .hud button.primary:hover { background: #332E29; }
+  .scrubber-wrap { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+  input[type=range]#scrubber {
+    width: 100%; accent-color: var(--accent); cursor: pointer; height: 4px;
+  }
+  .meta-row {
+    display: flex; justify-content: space-between;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; color: var(--muted);
+  }
+  .scenes-row {
+    display: flex; gap: 4px;
+  }
+  .scene-chip {
+    padding: 3px 7px !important; font-size: 10px !important;
+    border-radius: 5px !important; opacity: 0.65;
+  }
+  .scene-chip.active { opacity: 1; border-color: var(--accent) !important; color: var(--accent) !important; }
+  @media (max-width: 680px) { .scenes-row { display: none; } }
+</style>
+</head>
+<body>
+<div class="stage-wrap">
+  <canvas id="film" width="1920" height="1080"></canvas>
+</div>
+<div class="hud" id="hud">
+  <button id="playBtn" class="primary">PAUSE</button>
+  <button id="audioBtn">SFX OFF</button>
+  <div class="scrubber-wrap">
+    <input type="range" id="scrubber" min="0" max="18" step="0.01" value="0">
+    <div class="meta-row">
+      <span id="timeLabel">00.00 / 18.00s</span>
+      <span id="sceneLabel">01 · Studio Awakening</span>
+    </div>
+  </div>
+  <div class="scenes-row" id="sceneChips"></div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const DURATION = 18.0;
+  const W = 1920;
+  const H = 1080;
+  const params = new URLSearchParams(window.location.search);
+  const IS_CLEAN = params.get('clean') === '1';
+  if (IS_CLEAN) document.body.classList.add('clean');
+
+  const canvas = document.getElementById('film');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  // --- Deterministic helpers ---
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+  const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+  const easeInCubic = t => t * t * t;
+  const easeInOutQuart = t => t < 0.5 ? 8 * t * t * t * t : 1 - Math.pow(-2 * t + 2, 4) / 2;
+  const easeOutBack = t => {
+    const c1 = 1.70158, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  };
+  const easeSpring = t => {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    return 1 - Math.exp(-7.5 * t) * Math.cos(10.5 * t);
+  };
+
+  function hash2(x, y) {
+    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+    return s - Math.floor(s);
+  }
+
+  // --- Pre-generate deterministic travertine stone texture & brushed grain ---
+  const stoneCanvas = document.createElement('canvas');
+  stoneCanvas.width = 640; stoneCanvas.height = 360;
+  const sctx = stoneCanvas.getContext('2d');
+  (() => {
+    const grad = sctx.createLinearGradient(0, 0, 640, 360);
+    grad.addColorStop(0, '#F1EEE7');
+    grad.addColorStop(0.55, '#E7E1D6');
+    grad.addColorStop(1, '#D5CEC0');
+    sctx.fillStyle = grad;
+    sctx.fillRect(0, 0, 640, 360);
+    // Soft sedimentary limestone veins
+    for (let i = 0; i < 42; i++) {
+      const yBase = i * 9 + hash2(i, 1.3) * 6;
+      sctx.beginPath();
+      sctx.moveTo(0, yBase);
+      for (let x = 0; x <= 640; x += 24) {
+        const wy = yBase + Math.sin(x * 0.014 + i * 0.9) * 3.5 + (hash2(x, i) - 0.5) * 2.2;
+        sctx.lineTo(x, wy);
+      }
+      sctx.strokeStyle = i % 3 === 0 ? 'rgba(130, 118, 98, 0.055)' : 'rgba(255, 252, 245, 0.075)';
+      sctx.lineWidth = 1 + hash2(i, 7.1) * 2.8;
+      sctx.stroke();
+    }
+    // Fine mineral speckle grain
+    const img = sctx.getImageData(0, 0, 640, 360);
+    const d = img.data;
+    for (let y = 0; y < 360; y++) {
+      for (let x = 0; x < 640; x++) {
+        const idx = (y * 640 + x) * 4;
+        const n = (hash2(x * 1.13, y * 1.71) - 0.5) * 9;
+        d[idx] = clamp(d[idx] + n, 0, 255);
+        d[idx + 1] = clamp(d[idx + 1] + n * 0.95, 0, 255);
+        d[idx + 2] = clamp(d[idx + 2] + n * 0.88, 0, 255);
+      }
+    }
+    sctx.putImageData(img, 0, 0);
+  })();
+
+  const SCENES = [
+    { id: 1, name: '01 · Studio Awakening', short: '01', start: 0.0, end: 2.8 },
+    { id: 2, name: '02 · Detent Rotation', short: '02', start: 2.8, end: 6.0 },
+    { id: 3, name: '03 · Exploded Cutaway', short: '03', start: 6.0, end: 9.8 },
+    { id: 4, name: '04 · Magnetic Reassembly', short: '04', start: 9.8, end: 13.0 },
+    { id: 5, name: '05 · Specs Strip', short: '05', start: 13.0, end: 15.8 },
+    { id: 6, name: '06 · Hero Lockup', short: '06', start: 15.8, end: 18.0 },
+  ];
+
+  // --- Shared procedural drawing primitives ---
+  function drawStudioBackdrop(t, lightSweep) {
+    ctx.drawImage(stoneCanvas, 0, 0, W, H);
+    // Warm architectural window beam across travertine tabletop
+    ctx.save();
+    const beamX = lerp(-420, 2240, lightSweep);
+    const beamGrad = ctx.createLinearGradient(beamX - 420, 0, beamX + 420, H);
+    beamGrad.addColorStop(0, 'rgba(255, 244, 220, 0)');
+    beamGrad.addColorStop(0.5, 'rgba(255, 247, 232, 0.34)');
+    beamGrad.addColorStop(1, 'rgba(255, 244, 220, 0)');
+    ctx.fillStyle = beamGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle diagonal architectural shadow band (feels like morning studio daylight)
+    const shGrad = ctx.createLinearGradient(0, 0, 760, H);
+    shGrad.addColorStop(0, 'rgba(65, 55, 42, 0.14)');
+    shGrad.addColorStop(0.55, 'rgba(65, 55, 42, 0.04)');
+    shGrad.addColorStop(1, 'rgba(65, 55, 42, 0)');
+    ctx.fillStyle = shGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(540, 0); ctx.lineTo(220, H); ctx.lineTo(0, H);
+    ctx.closePath(); ctx.fill();
+
+    // Very subtle radial studio vignette
+    const vig = ctx.createRadialGradient(W * 0.5, H * 0.48, 360, W * 0.5, H * 0.5, 1180);
+    vig.addColorStop(0, 'rgba(255,255,255,0)');
+    vig.addColorStop(1, 'rgba(62,53,40,0.20)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(0, 0, W, H);
+
+    // Fine drafting grid ticks along outer margin (restrained Swiss precision)
+    ctx.strokeStyle = 'rgba(26,24,22,0.08)';
+    ctx.lineWidth = 1.5;
+    for (let x = 120; x <= W - 120; x += 240) {
+      ctx.beginPath(); ctx.moveTo(x, 42); ctx.lineTo(x, 54); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, H - 54); ctx.lineTo(x, H - 42); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawCylinderDisk(cx, cy, rx, ry, height, opts) {
+    const {
+      topFill, sideStops, knurlCount = 0, knurlAngle = 0,
+      rimStroke = 'rgba(255,255,255,0.45)', rimWidth = 2,
+      bottomShadowAlpha = 0, shadowBlurY = 0
+    } = opts;
+
+    if (bottomShadowAlpha > 0) {
+      ctx.save();
+      const sg = ctx.createRadialGradient(cx + 26, cy + height + 18 + shadowBlurY * 0.4, rx * 0.15, cx + 28, cy + height + 20 + shadowBlurY * 0.4, rx * 1.38);
+      sg.addColorStop(0, `rgba(42, 34, 24, ${bottomShadowAlpha})`);
+      sg.addColorStop(0.55, `rgba(42, 34, 24, ${bottomShadowAlpha * 0.45})`);
+      sg.addColorStop(1, 'rgba(42, 34, 24, 0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.ellipse(cx + 28, cy + height + 20 + shadowBlurY * 0.4, rx * 1.38, ry * 1.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Side body
+    if (height > 0.5) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI);
+      ctx.lineTo(cx - rx, cy + height);
+      ctx.ellipse(cx, cy + height, rx, ry, 0, Math.PI, 0, true);
+      ctx.closePath();
+      const sideGrad = ctx.createLinearGradient(cx - rx, cy, cx + rx, cy);
+      for (const [stop, col] of sideStops) sideGrad.addColorStop(stop, col);
+      ctx.fillStyle = sideGrad;
+      ctx.fill();
+
+      // Machined knurling flutes along front half of cylinder
+      if (knurlCount > 0) {
+        for (let i = 0; i < knurlCount; i++) {
+          const ang = (i / knurlCount) * Math.PI * 2 + knurlAngle;
+          const sinA = Math.sin(ang);
+          if (sinA < 0.0) continue; // front facing only
+          const cosA = Math.cos(ang);
+          const xPos = cx + cosA * rx;
+          const yTop = cy + sinA * ry;
+          const highlight = clamp(0.5 + Math.cos(ang + 0.55) * 0.5);
+          ctx.beginPath();
+          ctx.moveTo(xPos, yTop + 1);
+          ctx.lineTo(xPos, yTop + height - 1);
+          ctx.strokeStyle = i % 2 === 0
+            ? `rgba(255,255,255,${0.10 + highlight * 0.28})`
+            : `rgba(20,18,16,${0.12 + (1 - highlight) * 0.22})`;
+          ctx.lineWidth = Math.max(1.2, 2.2 * sinA);
+          ctx.stroke();
+        }
+      }
+
+      // Bottom chamfer rim
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + height, rx, ry, 0, 0, Math.PI);
+      ctx.strokeStyle = 'rgba(20,18,16,0.28)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Top face
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = topFill;
+    ctx.fill();
+
+    // Subtle concentric CNC lathe rings on top face
+    ctx.save();
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    for (let r = rx * 0.24; r < rx * 0.98; r += 8) {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, r, r * (ry / rx), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Top bevel catchlight
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx - 1, ry - 0.6, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = rimStroke;
+    ctx.lineWidth = rimWidth;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawDialFace(cx, cy, rx, ry, angle, progress, timeLabelText, glowIntensity, isHeroTop) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+
+    // Recessed matte obsidian dial cavity
+    const wellGrad = ctx.createRadialGradient(-rx * 0.22, -rx * 0.22, rx * 0.08, 0, 0, rx * 0.86);
+    wellGrad.addColorStop(0, '#2B2926');
+    wellGrad.addColorStop(0.6, '#1B1917');
+    wellGrad.addColorStop(1, '#100F0D');
+    ctx.beginPath();
+    ctx.arc(0, 0, rx * 0.78, 0, Math.PI * 2);
+    ctx.fillStyle = wellGrad;
+    ctx.fill();
+
+    // Inner chamfer shadow
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx * 0.78, 0.2, Math.PI + 0.2);
+    ctx.stroke();
+
+    // 60 precision etched dial ticks (rotated with dial knurl)
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+      const major = i % 5 === 0;
+      const r0 = major ? rx * 0.64 : rx * 0.685;
+      const r1 = rx * 0.73;
+      const lit = (i / 60) <= progress;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0);
+      ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1);
+      ctx.strokeStyle = lit ? '#FF9A4D' : (major ? 'rgba(242,238,230,0.62)' : 'rgba(242,238,230,0.25)');
+      ctx.lineWidth = major ? 3.2 : 1.6;
+      ctx.lineCap = 'round';
+      ctx.stroke();
+    }
+
+    // Active warm amber LED countdown arc
+    const startA = -Math.PI / 2;
+    const endA = startA + Math.PI * 2 * clamp(progress);
+    ctx.save();
+    ctx.shadowColor = `rgba(232, 110, 36, ${0.48 + glowIntensity * 0.35})`;
+    ctx.shadowBlur = 18 + glowIntensity * 14;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx * 0.56, startA, endA);
+    const arcGrad = ctx.createLinearGradient(-rx * 0.56, -rx * 0.56, rx * 0.56, rx * 0.56);
+    arcGrad.addColorStop(0, '#FFB973');
+    arcGrad.addColorStop(0.55, '#E86E24');
+    arcGrad.addColorStop(1, '#FF8438');
+    ctx.strokeStyle = arcGrad;
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    ctx.restore();
+
+    // Brass indicator marker pip on rotating bezel
+    const pipA = angle - Math.PI / 2;
+    ctx.beginPath();
+    ctx.arc(Math.cos(pipA) * rx * 0.88, Math.sin(pipA) * rx * 0.88, 6.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#E86E24';
+    ctx.fill();
+    ctx.strokeStyle = '#FFF5E8';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Center digital-etch display readout
+    ctx.fillStyle = '#F7F3EA';
+    ctx.font = `600 ${Math.round(rx * 0.25)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(timeLabelText, 0, -rx * 0.02);
+
+    ctx.fillStyle = 'rgba(247, 243, 234, 0.50)';
+    ctx.font = `500 ${Math.round(rx * 0.068)}px -apple-system, Helvetica Neue, Arial, sans-serif`;
+    ctx.letterSpacing = '4px';
+    ctx.fillText(isHeroTop ? 'FOCUS SESSION' : 'KEPLER K1', 0, rx * 0.19);
+
+    ctx.restore();
+  }
+
+  function drawSapphireGlassOverlay(cx, cy, rx, ry, sweepPos, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(210, 226, 235, 0.14)';
+    ctx.fill();
+
+    // Crisp sapphire dome specular arc
+    ctx.save();
+    ctx.clip();
+    const sx = lerp(cx - rx * 1.4, cx + rx * 1.4, sweepPos);
+    const sg = ctx.createLinearGradient(sx - 120, cy - ry, sx + 120, cy + ry);
+    sg.addColorStop(0, 'rgba(255,255,255,0)');
+    sg.addColorStop(0.45, 'rgba(255,255,255,0.42)');
+    sg.addColorStop(0.55, 'rgba(255,255,255,0.08)');
+    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(235, 246, 255, 0.72)';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawExplodedDevice(cx, cy, rx, ry, explode, dialAngle, progress, timeStr, t, calloutAlpha) {
+    const gap = 1.0;
+    const baseOff = explode * 158 * gap;
+    const coilOff = explode * 76 * gap;
+    const brassOff = 0;
+    const bezelOff = -explode * 82 * gap;
+    const glassOff = -explode * 162 * gap;
+
+    // Grounded contact shadow on travertine surface
+    const shadowAlpha = lerp(0.32, 0.17, explode);
+    const shadowScale = lerp(1.0, 1.18, explode);
+    ctx.save();
+    const gsh = ctx.createRadialGradient(cx + 34, cy + 128 + baseOff * 0.45, 30, cx + 38, cy + 128 + baseOff * 0.45, rx * 1.48 * shadowScale);
+    gsh.addColorStop(0, `rgba(38, 30, 20, ${shadowAlpha})`);
+    gsh.addColorStop(0.55, `rgba(38, 30, 20, ${shadowAlpha * 0.40})`);
+    gsh.addColorStop(1, 'rgba(38, 30, 20, 0)');
+    ctx.fillStyle = gsh;
+    ctx.beginPath();
+    ctx.ellipse(cx + 38, cy + 128 + baseOff * 0.45, rx * 1.48 * shadowScale, ry * 1.62 * shadowScale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Vertical explosion axis guide line
+    if (explode > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = explode * 0.45;
+      ctx.setLineDash([7, 8]);
+      ctx.strokeStyle = '#E86E24';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + glassOff - 40);
+      ctx.lineTo(cx, cy + baseOff + 86);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Layer 5: Weighted Steel Base (218g)
+    const baseSide = [[0,'#52565B'],[0.24,'#A5A9AC'],[0.45,'#E2E4E4'],[0.72,'#6E7276'],[1,'#3E4246']];
+    const baseTop = ctx.createLinearGradient(cx - rx, cy + baseOff, cx + rx, cy + baseOff);
+    baseTop.addColorStop(0, '#969A9E'); baseTop.addColorStop(0.5, '#C6C9CA'); baseTop.addColorStop(1, '#707478');
+    drawCylinderDisk(cx, cy + baseOff + 26 * (1 - explode), rx * 0.99, ry * 0.99, 44, {
+      topFill: baseTop, sideStops: baseSide, rimStroke: 'rgba(255,255,255,0.45)', rimWidth: 2
+    });
+    // Rubber grip ring seam near bottom
+    if (explode > 0.1) {
+      ctx.save();
+      ctx.globalAlpha = clamp((explode - 0.1) * 1.4);
+      ctx.fillStyle = '#2B2B2B';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + baseOff + 14, rx * 0.78, ry * 0.78, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // USB-C cutout hint
+      ctx.fillStyle = '#141414';
+      ctx.beginPath();
+      ctx.roundRect(cx - 22, cy + baseOff + 50, 44, 11, 5);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Layer 4: Haptic Coil Core
+    if (explode > 0.02) {
+      const coilSide = [[0,'#242220'],[0.3,'#5A4632'],[0.5,'#D68C45'],[0.7,'#4B3926'],[1,'#1D1B1A']];
+      const coilTop = ctx.createRadialGradient(cx, cy + coilOff, 14, cx, cy + coilOff, rx * 0.66);
+      coilTop.addColorStop(0, '#292929');
+      coilTop.addColorStop(0.45, '#59422D');
+      coilTop.addColorStop(0.85, '#B87234');
+      coilTop.addColorStop(1, '#2D2622');
+      drawCylinderDisk(cx, cy + coilOff, rx * 0.66, ry * 0.66, 36, {
+        topFill: coilTop, sideStops: coilSide, rimStroke: 'rgba(255,198,132,0.55)', rimWidth: 2
+      });
+      // Copper coil winding rings
+      ctx.save();
+      ctx.globalAlpha = explode;
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.ellipse(cx, cy + coilOff + 18 + i * 5, rx * 0.662, ry * 0.662, 0, 0.08, Math.PI - 0.08);
+        ctx.strokeStyle = i % 2 === 0 ? '#E8A45C' : '#965A28';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Layer 3: 60-Detent Brass Ring
+    const brassSide = [[0,'#6D5022'],[0.24,'#D6AA5B'],[0.48,'#F5D89C'],[0.76,'#8F6A2E'],[1,'#533D19']];
+    const brassTop = ctx.createLinearGradient(cx - rx * 0.92, cy + brassOff, cx + rx * 0.92, cy + brassOff);
+    brassTop.addColorStop(0, '#A9803B'); brassTop.addColorStop(0.42, '#F1D18D'); brassTop.addColorStop(1, '#84622A');
+    if (explode > 0.02) {
+      drawCylinderDisk(cx, cy + brassOff, rx * 0.90, ry * 0.90, 26, {
+        topFill: brassTop, sideStops: brassSide, knurlCount: 60, knurlAngle: dialAngle,
+        rimStroke: 'rgba(255,242,202,0.7)', rimWidth: 1.8
+      });
+      // Cutout ring inside brass detent gear
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + brassOff, rx * 0.62, ry * 0.62, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(34,26,18,0.85)';
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Layer 2: Unibody Anodized Aluminum Bezel & Dial
+    const bezelSide = [[0,'#5C6064'],[0.22,'#CFD2D3'],[0.43,'#F4F5F4'],[0.68,'#8A8E92'],[1,'#42464A']];
+    const bezelTop = ctx.createLinearGradient(cx - rx, cy + bezelOff, cx + rx, cy + bezelOff);
+    bezelTop.addColorStop(0, '#B8BCBD'); bezelTop.addColorStop(0.38, '#E7E8E6'); bezelTop.addColorStop(0.75, '#A9ADAF'); bezelTop.addColorStop(1, '#797D80');
+    drawCylinderDisk(cx, cy + bezelOff, rx, ry, 52 * lerp(1, 0.78, explode), {
+      topFill: bezelTop, sideStops: bezelSide, knurlCount: 96, knurlAngle: dialAngle,
+      rimStroke: 'rgba(255,255,255,0.78)', rimWidth: 2.2
+    });
+    const glowPulse = 0.5 + 0.5 * Math.sin(t * 4.2);
+    drawDialFace(cx, cy + bezelOff, rx * 0.98, ry * 0.98, dialAngle, progress, timeStr, glowPulse, true);
+
+    // Layer 1: Sapphire Crystal Glass Overlay
+    const glassSweep = (t * 0.28) % 1.0;
+    drawSapphireGlassOverlay(cx, cy + glassOff, rx * 0.78, ry * 0.78, glassSweep, lerp(0.85, 1.0, explode));
+
+    // Engineering hairline callouts during exploded state
+    if (calloutAlpha > 0.02) {
+      const items = [
+        { y: cy + glassOff, xStart: cx + rx * 0.78, xEnd: cx + rx + 135, code: '01', en: 'SAPPHIRE GLASS', sub: '2.4 mm · Anti-reflective dome' },
+        { y: cy + bezelOff + 10, xStart: cx + rx * 1.0, xEnd: cx + rx + 135, code: '02', en: 'ANODIZED BEZEL', sub: '6061-T6 CNC · 96 micro-flutes' },
+        { y: cy + brassOff + 12, xStart: cx + rx * 0.91, xEnd: cx + rx + 135, code: '03', en: '60-DETENT BRASS', sub: 'Machined spring-ball ratchet' },
+        { y: cy + coilOff + 18, xStart: cx + rx * 0.67, xEnd: cx + rx + 135, code: '04', en: 'HAPTIC COIL CORE', sub: 'Magnetic click feedback actuator' },
+        { y: cy + baseOff + 22, xStart: cx + rx * 1.0, xEnd: cx + rx + 135, code: '05', en: 'STEEL BASE · 218 g', sub: 'Low-center stability · USB-C' },
+      ];
+      ctx.save();
+      ctx.globalAlpha = calloutAlpha;
+      items.forEach((it, idx) => {
+        const localIn = easeOutCubic(clamp((calloutAlpha - idx * 0.07) / 0.6));
+        const endX = lerp(it.xStart + 18, it.xEnd, localIn);
+        ctx.strokeStyle = 'rgba(26, 24, 22, 0.55)';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(it.xStart + 8, it.y);
+        ctx.lineTo(endX, it.y);
+        ctx.stroke();
+
+        ctx.fillStyle = '#E86E24';
+        ctx.beginPath();
+        ctx.arc(it.xStart + 8, it.y, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (localIn > 0.25) {
+          ctx.globalAlpha = calloutAlpha * localIn;
+          ctx.font = '600 16px ui-monospace, SFMono-Regular, Menlo, monospace';
+          ctx.fillStyle = '#E86E24';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(it.code, endX + 14, it.y - 2);
+
+          ctx.font = '700 22px -apple-system, Helvetica Neue, Arial, sans-serif';
+          ctx.fillStyle = '#1A1816';
+          ctx.fillText(it.en, endX + 48, it.y - 2);
+
+          ctx.font = '400 16px -apple-system, Helvetica Neue, Arial, sans-serif';
+          ctx.fillStyle = '#5C564E';
+          ctx.textBaseline = 'top';
+          ctx.fillText(it.sub, endX + 48, it.y + 4);
+        }
+      });
+      ctx.restore();
+    }
+  }
+
+  function formatMMSS(sec) {
+    const s = Math.max(0, Math.round(sec));
+    const mm = String(Math.floor(s / 60)).padStart(2, '0');
+    const ss = String(s % 60).padStart(2, '0');
+    return `${mm}:${ss}`;
+  }
+
+  function drawCornerBrandTag(alpha, rightText) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.fillStyle = '#5C564E';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('KEPLER / K1 — SERIES 01', 84, 82);
+    ctx.textAlign = 'right';
+    ctx.fillText(rightText, W - 84, 82);
+    // Hairline bottom rule
+    ctx.strokeStyle = 'rgba(26,24,22,0.14)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(84, H - 72);
+    ctx.lineTo(W - 84, H - 72);
+    ctx.stroke();
+    ctx.font = '500 15px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText('CNC 6061-T6 · BRASS RATCHET · SAPPHIRE', 84, H - 46);
+    ctx.textAlign = 'right';
+    ctx.fillText('1920×1080 · 30FPS · PROCEDURAL CANVAS', W - 84, H - 46);
+    ctx.restore();
+  }
+
+  // --- Master deterministic renderer ---
+  function renderAtTime(rawT) {
+    const t = clamp(Number(rawT) || 0, 0, DURATION);
+
+    // 1. Continuous backdrop light sweep
+    const sweep = t / DURATION;
+    drawStudioBackdrop(t, sweep);
+
+    // Scene parameters
+    const s1In = easeOutCubic(invLerp(0.0, 2.2, t));
+    const rotT = invLerp(2.8, 5.8, t);
+    // 16 discrete spring-damped detent clicks during rotation
+    const clickFloat = rotT * 12;
+    const clickIdx = Math.floor(clickFloat);
+    const clickFrac = clickFloat - clickIdx;
+    const dialStep = clickIdx + easeSpring(clickFrac);
+    const dialAngle = dialStep * (Math.PI * 2 / 60) * 3.1; // rotates crisply ~186 deg
+    const countdownSec = lerp(25 * 60, 18 * 60 + 40, easeInOutQuart(rotT));
+    const dialProgress = clamp(countdownSec / (25 * 60));
+    const timeStr = formatMMSS(countdownSec);
+
+    // Explosion factor (Scene 3 opens, Scene 4 magnetically snaps shut)
+    let explode = 0;
+    if (t >= 6.0 && t < 9.8) {
+      explode = easeOutBack(invLerp(6.0, 7.6, t));
+      explode = clamp(explode, 0, 1.06);
+    } else if (t >= 9.8 && t < 13.0) {
+      explode = 1 - easeInOutQuart(invLerp(9.8, 11.4, t));
+    }
+
+    // Hero X/Y choreography
+    let devX = W * 0.5;
+    let devY = H * 0.50;
+    let rx = 258;
+    let ry = 104;
+    let calloutAlpha = 0;
+
+    if (t < 2.8) {
+      devY = lerp(H * 0.56, H * 0.51, s1In);
+      rx = lerp(225, 258, s1In);
+      ry = lerp(90, 104, s1In);
+    } else if (t < 6.0) {
+      devY = H * 0.50;
+      rx = lerp(258, 286, easeInOutQuart(invLerp(2.8, 5.0, t)));
+      ry = lerp(104, 132, easeInOutQuart(invLerp(2.8, 5.0, t))); // tilt slightly toward viewer
+    } else if (t < 9.8) {
+      const shift = easeInOutQuart(invLerp(6.0, 7.2, t));
+      devX = lerp(W * 0.5, W * 0.36, shift);
+      devY = H * 0.49;
+      rx = lerp(286, 224, shift);
+      ry = lerp(132, 84, shift);
+      calloutAlpha = invLerp(6.9, 7.7, t);
+    } else if (t < 13.0) {
+      const unshift = easeInOutQuart(invLerp(9.8, 11.5, t));
+      devX = lerp(W * 0.36, W * 0.5, unshift);
+      devY = H * 0.50;
+      rx = lerp(224, 274, unshift);
+      ry = lerp(84, 118, unshift);
+      calloutAlpha = 1 - invLerp(9.8, 10.35, t);
+    } else if (t < 15.8) {
+      const stripIn = easeInOutQuart(invLerp(13.0, 13.65, t));
+      devX = lerp(W * 0.5, W * 0.27, stripIn);
+      devY = H * 0.50;
+      rx = lerp(274, 212, stripIn);
+      ry = lerp(118, 92, stripIn);
+    } else {
+      const endIn = easeInOutQuart(invLerp(15.8, 16.55, t));
+      devX = lerp(W * 0.27, W * 0.5, endIn);
+      devY = lerp(H * 0.50, H * 0.44, endIn);
+      rx = lerp(212, 232, endIn);
+      ry = lerp(92, 92, endIn);
+    }
+
+    // Subtle magnetic reassembly ripple at t=11.4
+    if (t >= 11.2 && t <= 12.6) {
+      const rp = invLerp(11.2, 12.6, t);
+      ctx.save();
+      ctx.globalAlpha = (1 - rp) * 0.42;
+      ctx.strokeStyle = '#E86E24';
+      ctx.lineWidth = lerp(5, 1, rp);
+      ctx.beginPath();
+      ctx.ellipse(devX, devY + 26, rx * (1 + rp * 0.9), ry * (1 + rp * 1.1), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Subtle detent pulse rings during Scene 2
+    if (t >= 2.8 && t < 6.0 && clickFrac < 0.72) {
+      const rp = clickFrac / 0.72;
+      ctx.save();
+      ctx.globalAlpha = (1 - rp) * 0.28;
+      ctx.strokeStyle = '#E86E24';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(devX, devY + 8, rx * (1.02 + rp * 0.34), ry * (1.02 + rp * 0.34), 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw the physical hardware device
+    drawExplodedDevice(devX, devY, rx, ry, explode, dialAngle, dialProgress, timeStr, t, calloutAlpha);
+
+    // Scene 1: minimal awakening caption
+    if (t < 2.9) {
+      const a = invLerp(0.4, 1.15, t) * (1 - invLerp(2.35, 2.85, t));
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#5C564E';
+      ctx.font = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText('INTRODUCING · HARDWARE 01', W * 0.5, 190);
+      ctx.fillStyle = '#1A1816';
+      ctx.font = '600 84px -apple-system, Helvetica Neue, Arial, sans-serif';
+      ctx.fillText('KEPLER K1', W * 0.5, 272);
+      ctx.restore();
+    }
+
+    // Scene 2: detent readout callout on left & right margins
+    if (t >= 2.8 && t < 6.0) {
+      const a = invLerp(2.9, 3.35, t) * (1 - invLerp(5.6, 6.0, t));
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#E86E24';
+      ctx.font = '600 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText('TACTILE RATCHET · 60 STEPS', 112, H * 0.44);
+      ctx.fillStyle = '#1A1816';
+      ctx.font = '600 58px -apple-system, Helvetica Neue, Arial, sans-serif';
+      ctx.fillText('Set time by feel.', 112, H * 0.515);
+      ctx.fillStyle = '#5C564E';
+      ctx.font = '400 22px -apple-system, Helvetica Neue, Arial, sans-serif';
+      ctx.fillText(`Step ${String(clickIdx).padStart(2, '0')} / 12 · ${timeStr} remaining`, 112, H * 0.575);
+      ctx.restore();
+    }
+
+    // Scene 3 header
+    if (t >= 6.0 && t < 9.8) {
+      const a = invLerp(6.35, 6.95, t) * (1 - invLerp(9.35, 9.8, t));
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#E86E24';
+      ctx.font = '600 17px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText('EXPLODED ARCHITECTURE', 112, 186);
+      ctx.fillStyle = '#1A1816';
+      ctx.font = '600 44px -apple-system, Helvetica Neue, Arial, sans-serif';
+      ctx.fillText('Five serviceable layers.', 112, 238);
+      ctx.restore();
+    }
+
+    // Scene 4 caption
+    if (t >= 10.6 && t < 13.0) {
+      const a = invLerp(10.8, 11.4, t) * (1 - invLerp(12.55, 13.0, t));
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#1A1816';
+      ctx.font = '600 46px -apple-system, Helvetica Neue, Arial, sans-serif';
+      ctx.fillText('Magnetic snap. Zero rattle.', W * 0.5, 224);
+      ctx.fillStyle = '#5C564E';
+      ctx.font = '400 22px -apple-system, Helvetica Neue, Arial, sans-serif';
+      ctx.fillText('Machined tolerances within ±0.03 mm', W * 0.5, 266);
+      ctx.restore();
+    }
+
+    // Scene 5: Swiss typography 3-column specs anchored on studio limestone
+    if (t >= 13.0 && t < 15.8) {
+      const outA = 1 - invLerp(15.35, 15.8, t);
+      const specs = [
+        { num: '60', unit: 'DETENTS / REV', sub: 'Solid brass spring-ball ring' },
+        { num: '90', unit: 'DAYS STANDBY', sub: 'USB-C fast charge · LiPo cell' },
+        { num: '218', unit: 'GRAMS TOTAL', sub: 'CNC aluminum + steel base' },
+      ];
+      specs.forEach((sp, i) => {
+        const local = easeOutCubic(invLerp(13.2 + i * 0.16, 13.85 + i * 0.16, t));
+        const x = 900 + i * 310;
+        const y = lerp(H * 0.56, H * 0.49, local);
+        ctx.save();
+        ctx.globalAlpha = local * outA;
+        // Vertical hairline divider
+        ctx.strokeStyle = 'rgba(26,24,22,0.18)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x - 24, y - 62);
+        ctx.lineTo(x - 24, y + 66);
+        ctx.stroke();
+
+        ctx.fillStyle = '#1A1816';
+        ctx.font = '600 96px -apple-system, Helvetica Neue, Arial, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(sp.num, x, y - 16);
+
+        ctx.fillStyle = '#E86E24';
+        ctx.font = '700 17px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillText(sp.unit, x, y + 42);
+
+        ctx.fillStyle = '#5C564E';
+        ctx.font = '400 18px -apple-system, Helvetica Neue, Arial, sans-serif';
+        ctx.fillText(sp.sub, x, y + 72);
+        ctx.restore();
+      });
+    }
+
+    // Scene 6: Hero Lockup
+    if (t >= 15.8) {
+      const a = easeOutCubic(invLerp(16.05, 16.9, t));
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#1A1816';
+      ctx.font = '700 92px -apple-system, Helvetica Neue, Arial, sans-serif';
+      ctx.fillText('KEPLER K1', W * 0.5, lerp(788, 760, a));
+      ctx.fillStyle = '#E86E24';
+      ctx.font = '500 28px -apple-system, Helvetica Neue, Arial, sans-serif';
+      ctx.fillText('Focus, turned by hand.', W * 0.5, lerp(838, 814, a));
+      ctx.fillStyle = '#5C564E';
+      ctx.font = '500 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.fillText('SHIPPING Q2 2027 · DESIGNED FOR QUIET DESKS', W * 0.5, 868);
+      ctx.restore();
+    }
+
+    // Subtle film-grain overlay (deterministic per frame quantization at 30fps)
+    const activeScene = SCENES.find(s => t >= s.start && t < s.end) || SCENES[SCENES.length - 1];
+    drawCornerBrandTag(0.85, `${String(activeScene.id).padStart(2, '0')} / 06 · ${formatMMSS(Math.floor(t)).replace('00:', '')}s`);
+
+    // Update interactive HUD
+    if (!IS_CLEAN) {
+      document.getElementById('scrubber').value = t.toFixed(2);
+      document.getElementById('timeLabel').textContent = `${t.toFixed(2).padStart(5, '0')} / ${DURATION.toFixed(2)}s`;
+      document.getElementById('sceneLabel').textContent = activeScene.name;
+      document.querySelectorAll('.scene-chip').forEach((el, idx) => {
+        el.classList.toggle('active', idx + 1 === activeScene.id);
+      });
+    }
+    return { t, scene: activeScene.id, dialStep: clickIdx, explode: Number(explode.toFixed(3)) };
+  }
+
+  // Expose deterministic API for automation / export
+  window.DURATION = DURATION;
+  window.renderAtTime = renderAtTime;
+  window.getFilmMeta = () => ({ width: W, height: H, duration: DURATION, scenes: SCENES });
+
+  // --- Optional Web Audio API tactile click synthesizer for live playback ---
+  let audioCtx = null;
+  let audioEnabled = false;
+  let lastClickIdx = -1;
+  function playDetentClick() {
+    if (!audioEnabled || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1650, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.028);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.036);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.04);
+  }
+
+  // --- Interactive controls ---
+  let playing = !IS_CLEAN;
+  let currentT = Number(params.get('t') || 0);
+  let lastPerf = performance.now();
+
+  const chipsWrap = document.getElementById('sceneChips');
+  SCENES.forEach(sc => {
+    const b = document.createElement('button');
+    b.className = 'scene-chip';
+    b.textContent = sc.short;
+    b.title = sc.name;
+    b.addEventListener('click', () => {
+      currentT = sc.start + 0.8;
+      renderAtTime(currentT);
+    });
+    chipsWrap.appendChild(b);
+  });
+
+  document.getElementById('playBtn').addEventListener('click', (e) => {
+    playing = !playing;
+    e.target.textContent = playing ? 'PAUSE' : 'PLAY';
+    lastPerf = performance.now();
+  });
+  document.getElementById('audioBtn').addEventListener('click', (e) => {
+    audioEnabled = !audioEnabled;
+    if (audioEnabled && !audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    e.target.textContent = audioEnabled ? 'SFX ON' : 'SFX OFF';
+  });
+  document.getElementById('scrubber').addEventListener('input', (e) => {
+    playing = false;
+    document.getElementById('playBtn').textContent = 'PLAY';
+    currentT = parseFloat(e.target.value);
+    renderAtTime(currentT);
+  });
+
+  function tick(now) {
+    if (playing) {
+      const dt = Math.min(0.1, (now - lastPerf) / 1000);
+      lastPerf = now;
+      currentT = (currentT + dt) % DURATION;
+      const st = renderAtTime(currentT);
+      if (currentT >= 2.8 && currentT < 5.8 && st.dialStep !== lastClickIdx) {
+        lastClickIdx = st.dialStep;
+        playDetentClick();
+      } else if (currentT < 2.8) {
+        lastClickIdx = -1;
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // Initial synchronous frame
+  renderAtTime(currentT);
+  if (!IS_CLEAN) requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

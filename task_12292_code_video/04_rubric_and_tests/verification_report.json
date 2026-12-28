@@ -1,0 +1,37 @@
+{
+  "checks": {
+    "F4_clean_mode_hides_hud": true,
+    "F2_deterministic_pixel_exact": true,
+    "M4_scene_motion_energy_gt_3": true,
+    "F3_interactive_controls_present": true,
+    "F1_zero_console_errors": true,
+    "Q1_res_1920x1080_30fps": true,
+    "Q2_duration_18s_h264_yuv420p": true,
+    "Q3_loudness_minus14_tp_safe": true,
+    "Q4_zero_black_zero_long_silence": true
+  },
+  "passed": 9,
+  "total": 9,
+  "scene_diffs": [
+    7.33,
+    18.49,
+    18.1,
+    15.7,
+    14.33
+  ],
+  "console_errors": [],
+  "video_stats": {
+    "width": 1920,
+    "height": 1080,
+    "fps": 30.0,
+    "duration": 18.0,
+    "vcodec": "h264",
+    "pix_fmt": "yuv420p",
+    "acodec": "aac",
+    "size_kb": 7076.6
+  },
+  "audio_stats": {
+    "lufs": -14.7,
+    "true_peak_db": -0.98
+  }
+}

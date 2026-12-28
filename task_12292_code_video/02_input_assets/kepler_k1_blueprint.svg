@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540">
+  <rect width="960" height="540" fill="#F2EFE8"/>
+  <g stroke="#CFC8BA" stroke-width="1">
+    <line x1="0" y1="90" x2="960" y2="90"/><line x1="0" y1="180" x2="960" y2="180"/>
+    <line x1="0" y1="270" x2="960" y2="270"/><line x1="0" y1="360" x2="960" y2="360"/>
+    <line x1="0" y1="450" x2="960" y2="450"/>
+    <line x1="160" y1="0" x2="160" y2="540"/><line x1="320" y1="0" x2="320" y2="540"/>
+    <line x1="480" y1="0" x2="480" y2="540"/><line x1="640" y1="0" x2="640" y2="540"/>
+    <line x1="800" y1="0" x2="800" y2="540"/>
+  </g>
+  <text x="48" y="48" font-family="Helvetica, Arial, sans-serif" font-size="14" letter-spacing="3" fill="#5C564E">KEPLER K1 · ORTHOGRAPHIC EXPLODED BLUEPRINT (UNIT: MM)</text>
+  <!-- Top view -->
+  <circle cx="240" cy="275" r="138" fill="none" stroke="#1A1816" stroke-width="2"/>
+  <circle cx="240" cy="275" r="118" fill="none" stroke="#5C564E" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <circle cx="240" cy="275" r="102" fill="none" stroke="#E86E24" stroke-width="6" stroke-dasharray="470 200" stroke-linecap="round" transform="rotate(-90 240 275)"/>
+  <circle cx="240" cy="275" r="76" fill="none" stroke="#1A1816" stroke-width="1.2"/>
+  <text x="240" y="282" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="30" font-weight="600" fill="#1A1816">18:40</text>
+  <text x="240" y="452" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" letter-spacing="2" fill="#5C564E">PLAN Ø86.0 MM</text>
+  <!-- Side exploded stack -->
+  <g transform="translate(650,0)">
+    <rect x="-110" y="106" width="220" height="10" rx="4" fill="#DCE6EC" stroke="#4A4E52" stroke-width="1.5"/>
+    <text x="132" y="115" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#1A1816">01 Sapphire Glass · 2.4mm</text>
+    <rect x="-124" y="168" width="248" height="24" rx="5" fill="#B8BCBE" stroke="#1A1816" stroke-width="1.5"/>
+    <text x="132" y="185" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#1A1816">02 Anodized Bezel · 6.5mm</text>
+    <rect x="-108" y="242" width="216" height="22" rx="4" fill="#D5AB62" stroke="#6E5124" stroke-width="1.5"/>
+    <text x="132" y="258" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#1A1816">03 60-Detent Brass Ring</text>
+    <rect x="-78" y="314" width="156" height="28" rx="6" fill="#4A4E52" stroke="#1A1816" stroke-width="1.5"/>
+    <text x="132" y="333" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#1A1816">04 Haptic Coil Core</text>
+    <rect x="-120" y="392" width="240" height="28" rx="5" fill="#8C9094" stroke="#1A1816" stroke-width="1.5"/>
+    <text x="132" y="411" font-family="Helvetica, Arial, sans-serif" font-size="12" fill="#1A1816">05 Weighted Steel Base · 218g</text>
+    <line x1="0" y1="88" x2="0" y2="432" stroke="#E86E24" stroke-width="1" stroke-dasharray="6 6"/>
+    <text x="0" y="452" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="12" letter-spacing="2" fill="#5C564E">SECTION EXPLOSION · H=34.0 MM</text>
+  </g>
+</svg>

@@ -1,0 +1,30 @@
+{
+  "title": "HELIOS-9: Solar Rift",
+  "seed_default": 901247,
+  "logical_canvas": { "width": 1280, "height": 720 },
+  "player": {
+    "speed_px_s": 390,
+    "focus_speed_px_s": 185,
+    "hitbox_radius_px": 5,
+    "graze_radius_px": 38,
+    "max_hp": 4,
+    "fire_interval_s": 0.09,
+    "emp_charge_per_graze": 14
+  },
+  "waves": [
+    { "wave": 1, "name": "Corona Scouts", "duration_s": 14, "enemies": ["dart_scout"] },
+    { "wave": 2, "name": "Shield Wall", "duration_s": 18, "enemies": ["dart_scout", "shield_frigate"] },
+    { "wave": 3, "name": "Solar Relay", "duration_s": 20, "enemies": ["shield_frigate", "beam_cruiser"] },
+    { "wave": 4, "name": "BOSS: HELIOS-CORE", "hp": 900, "phases": [100, 65, 30] }
+  ],
+  "palette": {
+    "space_deep": "#090D18",
+    "nebula_indigo": "#1A2242",
+    "corona_amber": "#F28B30",
+    "corona_gold": "#FFD580",
+    "player_hull": "#E8EEF2",
+    "player_accent": "#4AD7D1",
+    "enemy_crimson": "#FF5666",
+    "emp_cyan": "#68F0FF"
+  }
+}

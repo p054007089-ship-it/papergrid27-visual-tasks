@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 360" width="960" height="360">
+  <rect width="960" height="360" fill="#0A0E1B"/>
+  <text x="36" y="42" fill="#F28B30" font-family="Menlo, monospace" font-size="14" letter-spacing="2">HELIOS-9 · VECTOR CRAFT &amp; HITBOX REFERENCE SHEET</text>
+  <!-- Player Interceptor -->
+  <g transform="translate(150,185)">
+    <polygon points="0,-56 52,32 28,40 16,24 -16,24 -28,40 -52,32" fill="#B8C6D6"/>
+    <polygon points="0,-60 20,24 -20,24" fill="#F2F6FA"/>
+    <rect x="-38" y="12" width="12" height="16" fill="#4AD7D1"/>
+    <rect x="26" y="12" width="12" height="16" fill="#4AD7D1"/>
+    <ellipse cx="0" cy="-8" rx="9" ry="18" fill="#0F2B3D"/>
+    <circle cx="0" cy="0" r="76" fill="none" stroke="#68F0FF" stroke-dasharray="6 5" stroke-width="1.5"/>
+    <circle cx="0" cy="0" r="10" fill="none" stroke="#FF5666" stroke-width="2"/>
+    <text x="0" y="114" text-anchor="middle" fill="#E8EEF2" font-family="Menlo, monospace" font-size="12">PLAYER · r_hit=5px · r_graze=38px</text>
+  </g>
+  <!-- Scout -->
+  <g transform="translate(360,185)">
+    <polygon points="0,40 36,-24 0,-12 -36,-24" fill="#E85D75"/>
+    <circle cx="0" cy="8" r="8" fill="#FFD580"/>
+    <text x="0" y="114" text-anchor="middle" fill="#E8EEF2" font-family="Menlo, monospace" font-size="12">DART SCOUT · 16 HP</text>
+  </g>
+  <!-- Frigate -->
+  <g transform="translate(550,185)">
+    <path d="M -52,18 A 56,56 0 0 0 52,18" fill="none" stroke="#FFC36E" stroke-width="4"/>
+    <polygon points="0,50 50,8 38,-40 -38,-40 -50,8" fill="#515A7A"/>
+    <rect x="-24" y="-12" width="48" height="14" fill="#FF5666"/>
+    <text x="0" y="114" text-anchor="middle" fill="#E8EEF2" font-family="Menlo, monospace" font-size="12">SHIELD FRIGATE · 58 HP</text>
+  </g>
+  <!-- Boss -->
+  <g transform="translate(790,185)">
+    <circle cx="0" cy="0" r="92" fill="none" stroke="#FFC35F" stroke-width="3" stroke-dasharray="22 14"/>
+    <polygon points="-108,-10 -70,-38 70,-38 108,-10 86,32 -86,32" fill="#252A40" stroke="#F28B30" stroke-width="3"/>
+    <circle cx="0" cy="0" r="24" fill="#FFD580"/>
+    <text x="0" y="114" text-anchor="middle" fill="#FFD580" font-family="Menlo, monospace" font-size="12">BOSS: HELIOS-CORE · 900 HP</text>
+  </g>
+</svg>
