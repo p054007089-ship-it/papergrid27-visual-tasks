@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SOLSTICE HERBARIUM — Hand-Drawn Botanical SVG Plate</title>
+<style>
+  :root {
+    --paper: #f3ece0;
+    --ink: #27221d;
+    --ink-soft: rgba(39, 34, 29, 0.64);
+    --accent: #a64148;
+    --glass: rgba(247, 241, 232, 0.78);
+    --border: rgba(39, 34, 29, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--paper); color: var(--ink);
+    font-family: Georgia, "Times New Roman", serif;
+    display: flex; align-items: center; justify-content: center;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #stage {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; display: block;
+  }
+  .dock {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+    background: var(--glass); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 999px;
+    box-shadow: 0 10px 28px rgba(45, 36, 26, 0.08);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    font-size: 11.5px; max-width: calc(100vw - 24px); overflow-x: auto; scrollbar-width: none;
+  }
+  .dock::-webkit-scrollbar { display: none; }
+  .sep { width: 1px; height: 16px; background: var(--border); margin: 0 3px; flex: 0 0 auto; }
+  .btn {
+    border: 0; background: transparent; color: var(--ink-soft);
+    padding: 6px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+    font-size: 11.5px; font-weight: 500; transition: background 0.18s, color 0.18s;
+  }
+  .btn:hover { background: rgba(39, 34, 29, 0.08); color: var(--ink); }
+  .btn.active { background: var(--ink); color: #f7f2e8; }
+  .sw { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .scrub { display: flex; align-items: center; gap: 7px; padding: 0 4px; color: var(--ink-soft); font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; width: 92px; height: 2px;
+    background: var(--border); border-radius: 2px; outline: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none; width: 11px; height: 11px;
+    border-radius: 50%; background: var(--ink);
+  }
+  body.clean-mode .dock { display: none !important; }
+</style>
+</head>
+<body>
+<svg id="stage" viewBox="0 0 1280 720" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <!-- Archival cotton-rag paper texture filter -->
+    <filter id="paperGrain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="4" seed="11" result="noise"/>
+      <feDiffuseLighting in="noise" lighting-color="#fbf5ea" surfaceScale="1.25" result="lit">
+        <feDistantLight azimuth="52" elevation="62"/>
+      </feDiffuseLighting>
+      <feComponentTransfer in="lit" result="softLit">
+        <feFuncR type="linear" slope="0.99" intercept="0.01"/>
+        <feFuncG type="linear" slope="0.97" intercept="0.01"/>
+        <feFuncB type="linear" slope="0.93" intercept="0.01"/>
+      </feComponentTransfer>
+    </filter>
+
+    <!-- Organic ink wobble (hand-drawn nib texture — zero sterile CAD vector lines!) -->
+    <filter id="inkWobble" x="-6%" y="-6%" width="112%" height="112%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.032" numOctaves="2" seed="7" result="turb"/>
+      <feDisplacementMap in="SourceGraphic" in2="turb" scale="2.1" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+
+    <!-- Wet-edge watercolor pigment pooling filter -->
+    <filter id="watercolor" x="-12%" y="-12%" width="124%" height="124%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.022" numOctaves="3" seed="19" result="wt"/>
+      <feDisplacementMap in="SourceGraphic" in2="wt" scale="7.5" xChannelSelector="R" yChannelSelector="G" result="disp"/>
+      <feGaussianBlur in="disp" stdDeviation="1.4" result="blur"/>
+      <feComposite in="disp" in2="blur" operator="over"/>
+    </filter>
+
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feColorMatrix in="b" type="matrix" values="0.2 0 0 0 0.1  0 0.16 0 0 0.08  0 0 0.12 0 0.06  0 0 0 0.14 0"/>
+    </filter>
+
+    <!-- Radial subtle archival vignette -->
+    <radialGradient id="vignette" cx="50%" cy="46%" r="64%">
+      <stop offset="55%" stop-color="#f5efe4" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#c9b89e" stop-opacity="0.34"/>
+    </radialGradient>
+
+    <!-- Pigment wash gradients (updated dynamically by palette switch!) -->
+    <radialGradient id="petalOuterGrad" cx="42%" cy="68%" r="72%">
+      <stop id="po0" offset="0%" stop-color="#c24d58" stop-opacity="0.92"/>
+      <stop id="po1" offset="56%" stop-color="#e39296" stop-opacity="0.80"/>
+      <stop id="po2" offset="100%" stop-color="#f6dbd2" stop-opacity="0.72"/>
+    </radialGradient>
+    <radialGradient id="petalMidGrad" cx="46%" cy="72%" r="70%">
+      <stop id="pm0" offset="0%" stop-color="#9e2f3c" stop-opacity="0.94"/>
+      <stop id="pm1" offset="60%" stop-color="#d46b75" stop-opacity="0.86"/>
+      <stop id="pm2" offset="100%" stop-color="#f2c4c0" stop-opacity="0.78"/>
+    </radialGradient>
+    <radialGradient id="petalInnerGrad" cx="50%" cy="75%" r="68%">
+      <stop id="pi0" offset="0%" stop-color="#7c1f2b" stop-opacity="0.96"/>
+      <stop id="pi1" offset="62%" stop-color="#c44f5c" stop-opacity="0.88"/>
+      <stop id="pi2" offset="100%" stop-color="#ebada9" stop-opacity="0.82"/>
+    </radialGradient>
+    <linearGradient id="leafGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop id="lf0" offset="0%" stop-color="#5a7250" stop-opacity="0.88"/>
+      <stop id="lf1" offset="52%" stop-color="#3c5439" stop-opacity="0.90"/>
+      <stop id="lf2" offset="100%" stop-color="#293d2b" stop-opacity="0.92"/>
+    </linearGradient>
+    <linearGradient id="leafLightGrad" x1="15%" y1="0%" x2="85%" y2="100%">
+      <stop id="ll0" offset="0%" stop-color="#879c6d" stop-opacity="0.78"/>
+      <stop id="ll1" offset="65%" stop-color="#59744d" stop-opacity="0.84"/>
+      <stop id="ll2" offset="100%" stop-color="#3d5639" stop-opacity="0.88"/>
+    </linearGradient>
+    <radialGradient id="haloWash" cx="52%" cy="46%" r="36%">
+      <stop id="hw0" offset="0%" stop-color="#e8cfc3" stop-opacity="0.52"/>
+      <stop id="hw1" offset="68%" stop-color="#efe3d2" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#f3ece0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop id="wg0" offset="0%" stop-color="#3a4552" stop-opacity="0.92"/>
+      <stop id="wg1" offset="55%" stop-color="#c9934c" stop-opacity="0.88"/>
+      <stop id="wg2" offset="100%" stop-color="#efe1c6" stop-opacity="0.86"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 1. Archival Cotton Paper Background & Deckle Registration Frame -->
+  <rect width="1280" height="720" fill="#f3ece0"/>
+  <rect width="1280" height="720" filter="url(#paperGrain)" opacity="0.46"/>
+  <rect width="1280" height="720" fill="url(#vignette)"/>
+  <g id="plateFrame" fill="none" stroke="#4a4035" opacity="0.28">
+    <rect x="34" y="28" width="1212" height="664" stroke-width="0.9"/>
+    <rect x="42" y="36" width="1196" height="648" stroke-width="0.45"/>
+    <!-- Subtle registration ticks -->
+    <line x1="640" y1="22" x2="640" y2="36" stroke-width="0.8"/>
+    <line x1="640" y1="684" x2="640" y2="698" stroke-width="0.8"/>
+    <line x1="28" y1="360" x2="42" y2="360" stroke-width="0.8"/>
+    <line x1="1238" y1="360" x2="1252" y2="360" stroke-width="0.8"/>
+  </g>
+
+  <!-- Soft background watercolor halo behind specimen -->
+  <g id="washHalo" opacity="0" filter="url(#watercolor)">
+    <ellipse cx="660" cy="340" rx="340" ry="260" fill="url(#haloWash)"/>
+    <circle cx="520" cy="250" r="110" fill="url(#haloWash)" opacity="0.65"/>
+  </g>
+
+  <!-- Faint pigment soak beneath specimen (NOT floating paper-cutout shadow!) -->
+  <g id="castShadow" opacity="0" filter="url(#softShadow)">
+    <ellipse cx="668" cy="368" rx="165" ry="135" fill="#9c8a72" opacity="0.22"/>
+  </g>
+
+  <!-- 2. Editorial Plate Header & Marginalia -->
+  <g id="headerText">
+    <text x="68" y="84" font-family="ui-monospace, Menlo, monospace" font-size="11" letter-spacing="2.8" fill="#8f4246" id="plateEyebrow">FOLIO IV  ·  BOTANICAL STUDY  ·  NO. 18</text>
+    <text x="68" y="132" font-size="44" font-weight="400" letter-spacing="-0.8" fill="#26201b">Camellia japonica</text>
+    <text x="68" y="160" font-style="italic" font-size="16" fill="#635648">Ink &amp; mineral watercolor · seasonal unfurling sequence</text>
+    <text x="1212" y="84" text-anchor="end" font-family="ui-monospace, Menlo, monospace" font-size="10.5" letter-spacing="2.0" fill="#6d6051">SOLSTICE HERBARIUM</text>
+    <text x="1212" y="106" text-anchor="end" font-family="ui-monospace, Menlo, monospace" font-size="10.5" letter-spacing="1.2" fill="#8c7d6b" id="phaseReadout">STAGE I  ·  INK SKETCH</text>
+  </g>
+
+  <!-- 3. Main Swaying Botanical Assembly (branch strictly BEHIND leaf washes & petals!) -->
+  <g id="botanicalRoot" filter="url(#inkWobble)">
+    <g id="layerBranchInk"></g>
+    <g id="layerLeavesWash" filter="url(#watercolor)"></g>
+    <g id="layerLeavesInk"></g>
+    <g id="layerBud"></g>
+    <g id="layerPetalsPainterly"></g>
+    <g id="layerStamens"></g>
+    <g id="layerPollen"></g>
+  </g>
+
+  <!-- 4. Delicate Drifting Botanical Pollen Motes -->
+  <g id="pollenMotes" opacity="0"></g>
+
+  <!-- 5. Botanical Callout Plates & Marginalia Leader Lines -->
+  <g id="layerAnnotations" opacity="0"></g>
+  <g id="miniSwatch" transform="translate(68, 576)" opacity="0">
+    <text x="0" y="0" font-family="ui-monospace, Menlo, monospace" font-size="9.5" letter-spacing="1.8" fill="#6b5e4f">PIGMENT NOTES</text>
+    <g transform="translate(0, 14)" filter="url(#watercolor)">
+      <ellipse cx="18" cy="10" rx="15" ry="9" fill="url(#petalMidGrad)"/>
+      <ellipse cx="82" cy="10" rx="15" ry="9" fill="url(#leafGrad)"/>
+      <ellipse cx="146" cy="10" rx="15" ry="9" fill="#c89438" opacity="0.86"/>
+      <ellipse cx="210" cy="10" rx="15" ry="9" fill="#5e4633" opacity="0.82"/>
+    </g>
+    <g font-family="ui-monospace, Menlo, monospace" font-size="8.5" fill="#6e5f4f" letter-spacing="0.8">
+      <text x="18" y="42" text-anchor="middle" id="swName0">CARMINE</text>
+      <text x="82" y="42" text-anchor="middle">VERDANT</text>
+      <text x="146" y="42" text-anchor="middle">OCHRE</text>
+      <text x="210" y="42" text-anchor="middle">SEPIA</text>
+    </g>
+  </g>
+
+  <g id="footerMark" font-family="ui-monospace, Menlo, monospace" font-size="10" letter-spacing="1.8" fill="#7b6d5d" opacity="0.85">
+    <text x="1212" y="660" text-anchor="end">PLATE IV  ·  DRAWN PROCEDURALLY IN SVG</text>
+  </g>
+</svg>
+
+<div class="dock" id="dock">
+  <button class="btn" id="btnPlay">Pause</button>
+  <button class="btn" id="btnReplay">Replay</button>
+  <div class="scrub">
+    <input type="range" id="rngTime" min="0" max="12" step="0.02" value="0" />
+    <span id="lblTime">0.0s</span>
+  </div>
+  <div class="sep"></div>
+  <button class="btn" data-chap="2.8">Ink</button>
+  <button class="btn" data-chap="6.2">Wash</button>
+  <button class="btn" data-chap="9.2">Bloom</button>
+  <button class="btn" data-chap="11.4">Plate</button>
+  <div class="sep"></div>
+  <button class="btn active" data-pal="rose"><i class="sw" style="background:#b84550"></i>Carmine</button>
+  <button class="btn" data-pal="indigo"><i class="sw" style="background:#385678"></i>Indigo</button>
+  <button class="btn" data-pal="ochre"><i class="sw" style="background:#b97c33"></i>Ochre</button>
+  <div class="sep"></div>
+  <button class="btn active" id="btnWind">Breeze</button>
+</div>
+
+<script>
+(() => {
+"use strict";
+const NS = "http://www.w3.org/2000/svg";
+function el(tag, attrs={}, parent=null) {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+const clamp = (v, a=0, b=1) => Math.max(a, Math.min(b, v));
+const invLerp = (a, b, v) => clamp((v - a) / (b - a));
+const easeOutCubic = t => 1 - Math.pow(1 - t, 3);
+const easeInOut = t => t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
+
+if (new URLSearchParams(location.search).get("clean") === "1") document.body.classList.add("clean-mode");
+
+// ---- Color Palettes ----
+const PALETTES = {
+  rose: {
+    name: "CARMINE", eyebrow: "#8f4246",
+    po: ["#c24d58","#e39296","#f6dbd2"],
+    pm: ["#9e2f3c","#d46b75","#f2c4c0"],
+    pi: ["#7c1f2b","#c44f5c","#ebada9"],
+    lf: ["#5a7250","#3c5439","#293d2b"],
+    ll: ["#879c6d","#59744d","#3d5639"],
+    hw: ["#e8cfc3","#efe3d2"],
+    wg: ["#363e4a","#c9934c","#efe1c6"],
+    ink: "#31241f",
+  },
+  indigo: {
+    name: "INDIGO", eyebrow: "#334d6d",
+    po: ["#3e5e85","#7b9ec0","#dde7f0"],
+    pm: ["#294466","#5d82ab","#c8d9eb"],
+    pi: ["#1d324d","#466d96","#b1c8df"],
+    lf: ["#4a6a66","#304e4b","#203635"],
+    ll: ["#72918b","#496964","#314c49"],
+    hw: ["#c8d8e6","#e6ecf0"],
+    wg: ["#2a3140","#b38f58","#e8dfcf"],
+    ink: "#202730",
+  },
+  ochre: {
+    name: "OCHRE", eyebrow: "#8a5a26",
+    po: ["#c48238","#e2b46b","#f6e4bd"],
+    pm: ["#a36222","#d29647","#efd198"],
+    pi: ["#7c4416","#be7a2e","#e8be76"],
+    lf: ["#6d6b43","#4e502f","#353821"],
+    ll: ["#93915d","#686a3f","#4a4c2d"],
+    hw: ["#ebd6b5","#f2e8d4"],
+    wg: ["#40362c","#9a4b36","#eed9b5"],
+    ink: "#2e241b",
+  },
+};
+
+// ---- Build Hand-Drawn Botanical Elements ----
+const gLW = document.getElementById("layerLeavesWash");
+const gBI = document.getElementById("layerBranchInk");
+const gLI = document.getElementById("layerLeavesInk");
+const gBud = document.getElementById("layerBud");
+const gPP = document.getElementById("layerPetalsPainterly");
+const gSt = document.getElementById("layerStamens");
+const gPo = document.getElementById("layerPollen");
+const gAnn = document.getElementById("layerAnnotations");
+const gMotes = document.getElementById("pollenMotes");
+
+const strokeItems = []; // { el, len, t0, t1 }
+function addInk(d, w, t0, t1, parent, col="#31241f", extra={}) {
+  const p = el("path", { d, fill: "none", stroke: col, "stroke-width": w, "stroke-linecap": "round", "stroke-linejoin": "round", ...extra }, parent);
+  const len = p.getTotalLength ? p.getTotalLength() : 200;
+  p.setAttribute("stroke-dasharray", len);
+  p.setAttribute("stroke-dashoffset", len);
+  strokeItems.push({ el: p, len, t0, t1 });
+  return p;
+}
+
+// A) Solid continuous woody Camellia branch (single closed dark bark + soft warm highlight ridge — NO white crack!)
+const branchMain = "M 340 658 C 402 572, 468 498, 548 424 C 602 374, 628 352, 668 338";
+const branchBark = "M 348 655 C 408 571, 472 498, 551 425 C 604 377, 630 355, 668 341";
+const twigLeft   = "M 498 470 C 446 436, 408 386, 392 316";
+const twigRight  = "M 578 402 C 632 456, 710 486, 792 496";
+const twigBud    = "M 442 420 C 418 352, 424 274, 464 218";
+
+addInk(branchMain, 10.5, 0.15, 2.20, gBI, "#433428");
+addInk(branchBark,  2.6, 0.45, 2.35, gBI, "#6e5845", { opacity: "0.48" });
+addInk(twigLeft,    4.4, 1.35, 2.65, gBI, "#48382c");
+addInk(twigRight,   3.8, 1.50, 2.75, gBI, "#48382c");
+addInk(twigBud,     3.2, 1.65, 2.85, gBI, "#48382c");
+
+// Subtle wood knots
+for (const [cx, cy, rx, ry, rot] of [[466,506,7,3.2,-42],[534,442,6,2.8,-36],[600,382,5,2.4,-28]]) {
+  const k = el("ellipse", { cx, cy, rx, ry, fill: "#3a2c22", opacity: 0, transform: `rotate(${rot} ${cx} ${cy})` }, gBI);
+  strokeItems.push({ el: k, fadeOnly: true, t0: 1.8, t1: 2.5 });
+}
+
+// Generate genuine finely serrated ovate Camellia leaf path (matches "Serrated ovate lamina"!)
+function makeSerratedLeafPath() {
+  const teeth = 9, L = 138;
+  const pts = [[0, 0]];
+  for (let i = 1; i <= teeth; i++) {
+    const t = i / (teeth + 1);
+    const x = t * L;
+    const hw = Math.sin(Math.pow(t, 0.85) * Math.PI) * 34;
+    pts.push([x - 3.2, -(hw + 2.8)]); // crisp tiny botanical tooth tip
+    pts.push([x + 2.4, -(hw - 1.2)]); // notch
+  }
+  pts.push([L + 4, 0]);
+  for (let i = teeth; i >= 1; i--) {
+    const t = i / (teeth + 1);
+    const x = t * L;
+    const hw = Math.sin(Math.pow(t, 0.85) * Math.PI) * 34;
+    pts.push([x + 2.4, (hw - 1.2)]);
+    pts.push([x - 3.2, (hw + 2.8)]);
+  }
+  return "M " + pts.map(p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" L ") + " Z";
+}
+const SERRATED_LEAF = makeSerratedLeafPath();
+
+// B) 8 Botanical Serrated Leaves with Midrib + Graceful Arcuate Lateral Venation
+const leafSpecs = [
+  { x: 500, y: 468, rot: -148, sc: 1.18, light: false, tInk: 1.7, tWash: 4.1 },
+  { x: 466, y: 492, rot:  142, sc: 1.04, light: true,  tInk: 1.9, tWash: 4.3 },
+  { x: 394, y: 330, rot: -108, sc: 0.96, light: true,  tInk: 2.1, tWash: 4.5 },
+  { x: 642, y: 446, rot:   56, sc: 1.12, light: false, tInk: 2.2, tWash: 4.6 },
+  { x: 750, y: 494, rot:   18, sc: 1.08, light: true,  tInk: 2.3, tWash: 4.8 },
+  { x: 702, y: 468, rot:  102, sc: 0.86, light: false, tInk: 2.5, tWash: 4.9 },
+  { x: 586, y: 266, rot:  -52, sc: 0.92, light: true,  tInk: 2.4, tWash: 4.7 },
+  { x: 742, y: 238, rot:  -12, sc: 0.98, light: false, tInk: 2.6, tWash: 5.0 },
+];
+const leafWashItems = [];
+const leafAnimGroups = [];
+leafSpecs.forEach((L, idx) => {
+  const wg = el("g", { transform: `translate(${L.x} ${L.y}) rotate(${L.rot}) scale(${L.sc})`, opacity: 0 }, gLW);
+  const ig = el("g", { transform: `translate(${L.x} ${L.y}) rotate(${L.rot}) scale(${L.sc})` }, gLI);
+  // Subtle opaque paper undercoat on leaves so twigs never visually bleed through leaf wash
+  el("path", { d: SERRATED_LEAF, fill: "#f3ece0", opacity: "0.96" }, wg);
+  el("path", { d: SERRATED_LEAF, fill: L.light ? "url(#leafLightGrad)" : "url(#leafGrad)" }, wg);
+  el("path", { d: "M 2 0 C 48 -6, 92 -4, 134 0 C 92 16, 42 26, 2 0 Z", fill: "#233625", opacity: "0.22" }, wg);
+  leafWashItems.push({ el: wg, t0: L.tWash, t1: L.tWash + 1.4 });
+
+  // Finely serrated outline + curved organic midrib & arcuate veins (not rigid fishbone!)
+  addInk(SERRATED_LEAF, 1.5, L.tInk, L.tInk + 0.9, ig, "#2c2820");
+  addInk("M 0 0 C 44 -4, 96 -2, 139 0", 1.35, L.tInk + 0.3, L.tInk + 1.0, ig, "#2b2a20");
+  for (let v=1; v<=5; v++) {
+    const vx = 14 + v * 19;
+    const vy = Math.sin((vx / 138) * Math.PI) * 28;
+    addInk(`M ${vx} -1 C ${vx+8} ${-vy*0.24}, ${vx+14} ${-vy*0.50}, ${vx+18} ${-vy*0.70}`, 0.7, L.tInk + 0.55, L.tInk + 1.15, ig, "#3a3629", { opacity: "0.58" });
+    addInk(`M ${vx}  1 C ${vx+8} ${ vy*0.24}, ${vx+14} ${ vy*0.50}, ${vx+18} ${ vy*0.70}`, 0.7, L.tInk + 0.55, L.tInk + 1.15, ig, "#3a3629", { opacity: "0.58" });
+  }
+  leafAnimGroups.push({ wg, ig, base: L, phase: idx * 0.9 });
+});
+
+// C) Unopened side Camellia bud on twigBud (464, 218)
+const budWash = el("g", { transform: "translate(466 206) rotate(-26)", opacity: 0, filter: "url(#watercolor)" }, gBud);
+el("path", { d: "M 0 26 C -22 14, -24 -16, 0 -38 C 22 -14, 24 14, 0 26 Z", fill: "url(#petalMidGrad)" }, budWash);
+el("path", { d: "M -20 22 C -14 2, -6 2, 0 18 C 6 2, 14 2, 20 22 C 10 30, -10 30, -20 22 Z", fill: "url(#leafGrad)" }, budWash);
+leafWashItems.push({ el: budWash, t0: 4.5, t1: 5.8 });
+const budInkG = el("g", { transform: "translate(466 206) rotate(-26)" }, gBud);
+addInk("M 0 26 C -22 14, -24 -16, 0 -38 C 22 -14, 24 14, 0 26 Z", 1.5, 2.5, 3.3, budInkG, "#31241f");
+addInk("M -6 20 C -10 -4, -4 -18, 0 -36", 0.9, 2.8, 3.4, budInkG, "#5a3235", { opacity: "0.7" });
+addInk("M -20 22 C -14 2, -6 2, 0 18 C 6 2, 14 2, 20 22", 1.3, 2.7, 3.4, budInkG, "#2c2820");
+
+// D) Hero Multi-Layered Camellia Blossom (painterly back-to-front paired petals — NO X-ray wireframe bleed!)
+const CX = 698, CY = 326;
+const petalItems = [];
+function addWhorl(count, len, width, angleOff, gradId, tBloom0, tInk0, layerOrder) {
+  for (let i=0; i<count; i++) {
+    const ang = angleOff + (i / count) * 360 + (Math.sin(i*2.7)*5);
+    const l = len * (0.94 + Math.sin(i*1.9)*0.07);
+    const w = width * (0.94 + Math.cos(i*2.1)*0.08);
+    const d = `M 0 0 C ${-w} ${-l*0.26}, ${-w*1.12} ${-l*0.86}, ${-w*0.22} ${-l*0.98} Q 0 ${-l*0.88} ${w*0.22} ${-l*0.98} C ${w*1.12} ${-l*0.86}, ${w} ${-l*0.26}, 0 0 Z`;
+
+    const pg = el("g", { transform: `translate(${CX} ${CY}) rotate(${ang}) scale(0.05)` }, gPP);
+    // Opaque warm paper undercoat so inner petals cleanly occlude outer petal ink strokes!
+    const under = el("path", { d, fill: "#f5eee3", opacity: "0" }, pg);
+    const wg = el("g", { opacity: 0, filter: "url(#watercolor)" }, pg);
+    el("path", { d, fill: `url(#${gradId})` }, wg);
+    el("path", { d: `M 0 -8 Q ${w*0.08} ${-l*0.48} 0 ${-l*0.82}`, stroke: "#fff7ef", "stroke-width": 2.6, opacity: "0.32", fill: "none" }, wg);
+
+    const ig = el("g", { opacity: 0 }, pg);
+    el("path", { d, fill: "none", stroke: "#3a2526", "stroke-width": layerOrder === 0 ? 1.45 : 1.2, "stroke-linejoin": "round" }, ig);
+    for (const s of [-0.40, -0.16, 0.16, 0.40]) {
+      el("path", { d: `M ${w*s*0.2} ${-l*0.14} Q ${w*s*0.82} ${-l*0.48} ${w*s*0.88} ${-l*0.80}`, fill: "none", stroke: "#4c2c2d", "stroke-width": 0.58, opacity: "0.30" }, ig);
+    }
+    petalItems.push({ pg, under, wg, ig, ang, t0: tBloom0 + i * 0.14, tInk: tInk0 + i * 0.11, layerOrder, idx: i });
+  }
+}
+addWhorl(7, 152, 72, -12, "petalOuterGrad", 5.2, 2.7, 0);
+addWhorl(6, 114, 58,  18, "petalMidGrad",   6.0, 3.2, 1);
+addWhorl(6,  78, 42, -32, "petalInnerGrad", 6.8, 3.7, 2);
+
+// E) Golden Stamen Crown & Pollen Anthers (36 delicate radial filaments)
+const stamenItems = [];
+for (let i=0; i<36; i++) {
+  const th = (i / 36) * Math.PI * 2 + Math.sin(i*3.1)*0.08;
+  const r = 24 + (i % 3) * 11 + Math.sin(i*1.7)*4;
+  const cx1 = CX + Math.cos(th)*r*0.55 + Math.sin(th)*5;
+  const cy1 = CY + Math.sin(th)*r*0.55 - Math.cos(th)*5;
+  const x2 = CX + Math.cos(th)*r;
+  const y2 = CY + Math.sin(th)*r;
+  const fil = el("path", { d: `M ${CX} ${CY} Q ${cx1} ${cy1} ${x2} ${y2}`, fill: "none", stroke: "#f0dfa8", "stroke-width": 1.35, opacity: 0 }, gSt);
+  const ant = el("ellipse", { cx: x2, cy: y2, rx: 3.1, ry: 2.0, transform: `rotate(${th*180/Math.PI} ${x2} ${y2})`, fill: "#d29628", stroke: "#694613", "stroke-width": 0.55, opacity: 0 }, gPo);
+  stamenItems.push({ fil, ant, t0: 7.4 + (i / 36) * 0.9 });
+}
+// Central warm carpel core
+const coreDot = el("circle", { cx: CX, cy: CY, r: 9.5, fill: "#b9923a", stroke: "#5c4119", "stroke-width": 0.8, opacity: 0 }, gPo);
+
+// F) Subtle Drifting Golden Pollen Motes (serene Redouté botanical plate purity — zero cartoon clip-art!)
+const moteItems = [];
+const moteSeeds = [[748,262,2.1],[772,226,1.6],[796,248,1.9],[724,202,1.4],[818,214,1.5],[656,220,1.7],[624,252,1.5],[768,292,1.3],[710,276,1.8],[842,270,1.4]];
+moteSeeds.forEach(([x, y, r], i) => {
+  const c = el("circle", { cx: x, cy: y, r, fill: "#c8922d", opacity: "0.68" }, gMotes);
+  moteItems.push({ el: c, x, y, p: i * 1.1 });
+});
+
+// G) Copperplate Botanical Callout Annotations (anchor dots flush on petal/leaf; zero lines crossing foliage!)
+const annData = [
+  { x1: 818, y1: 302, x2: 966, y2: 264, x3: 1184, tag: "FIG. 01", title: "Imbricate Corolla", sub: "19 cupped petals · 3 concentric whorls" },
+  { x1: 726, y1: 334, x2: 954, y2: 386, x3: 1184, tag: "FIG. 02", title: "Stamen Ring", sub: "36 cream filaments · ochre anthers" },
+  { x1: 836, y1: 518, x2: 948, y2: 520, x3: 1184, tag: "FIG. 03", title: "Pinnate Venation", sub: "Serrated ovate lamina · glossy margin" },
+  { x1: 446, y1: 196, x2: 332, y2: 224, x3:   68, tag: "FIG. 04", title: "Unopened Calyx Bud", sub: "Overlapping verdant sepal guard", left: true },
+];
+annData.forEach(a => {
+  el("circle", { cx: a.x1, cy: a.y1, r: 3.0, fill: "#a64148" }, gAnn);
+  el("polyline", { points: `${a.x1},${a.y1} ${a.x2},${a.y2} ${a.x3},${a.y2}`, fill: "none", stroke: "#4f4236", "stroke-width": 0.75, opacity: "0.72" }, gAnn);
+  const tx = a.left ? a.x3 : a.x2 + 12;
+  const anc = "start";
+  el("text", { x: tx, y: a.y2 - 24, "text-anchor": anc, "font-family": "ui-monospace, Menlo, monospace", "font-size": 9.5, "letter-spacing": 1.6, fill: "#934347" }, gAnn).textContent = a.tag;
+  el("text", { x: tx, y: a.y2 - 6,  "text-anchor": anc, "font-size": 16, fill: "#28211b" }, gAnn).textContent = a.title;
+  el("text", { x: tx, y: a.y2 + 16, "text-anchor": anc, "font-style": "italic", "font-size": 12.5, fill: "#695b4c" }, gAnn).textContent = a.sub;
+});
+
+// ---- State & Palette Updater ----
+const state = { t: 10.6, playing: true, wind: true, pal: "rose" };
+
+function applyPalette(k) {
+  const p = PALETTES[k]; if (!p) return;
+  state.pal = k;
+  document.documentElement.style.setProperty("--accent", p.eyebrow);
+  document.getElementById("plateEyebrow").setAttribute("fill", p.eyebrow);
+  document.getElementById("swName0").textContent = p.name;
+  ["po","pm","pi","lf","ll"].forEach(prefix => {
+    p[prefix].forEach((col, i) => document.getElementById(`${prefix}${i}`).setAttribute("stop-color", col));
+  });
+  p.hw.forEach((col, i) => document.getElementById(`hw${i}`).setAttribute("stop-color", col));
+  p.wg.forEach((col, i) => document.getElementById(`wg${i}`).setAttribute("stop-color", col));
+  document.querySelectorAll("[data-pal]").forEach(b => b.classList.toggle("active", b.dataset.pal === k));
+}
+
+function renderAt(t) {
+  state.t = clamp(t, 0, 12);
+  const ct = state.t;
+
+  // Stage label
+  const stg = ct < 3.6 ? "STAGE I  ·  INK SKETCH" : ct < 6.4 ? "STAGE II  ·  WATERCOLOR WASH" : ct < 9.6 ? "STAGE III  ·  FULL BLOOM" : "STAGE IV  ·  ANNOTATED PLATE";
+  document.getElementById("phaseReadout").textContent = stg;
+  document.getElementById("rngTime").value = ct.toFixed(2);
+  document.getElementById("lblTime").textContent = `${ct.toFixed(1)}s`;
+
+  // Background paper halo & whisper-light pigment soak
+  document.getElementById("washHalo").setAttribute("opacity", easeOutCubic(invLerp(3.6, 6.2, ct)).toFixed(3));
+  document.getElementById("castShadow").setAttribute("opacity", (easeOutCubic(invLerp(4.2, 7.6, ct)) * 0.25).toFixed(3));
+
+  // Ink strokes draw smoothly
+  for (const s of strokeItems) {
+    const p = easeInOut(invLerp(s.t0, s.t1, ct));
+    if (s.fadeOnly) s.el.setAttribute("opacity", p.toFixed(3));
+    else s.el.setAttribute("stroke-dashoffset", (s.len * (1 - p)).toFixed(1));
+  }
+
+  // Leaf watercolor washes bloom
+  for (const w of leafWashItems) {
+    w.el.setAttribute("opacity", easeOutCubic(invLerp(w.t0, w.t1, ct)).toFixed(3));
+  }
+
+  // Gentle wind sway on whole branch & individual leaves
+  const sway = state.wind ? Math.sin(ct * 1.15) * 1.1 : 0;
+  document.getElementById("botanicalRoot").setAttribute("transform", `rotate(${sway.toFixed(2)} 400 620)`);
+  for (const lf of leafAnimGroups) {
+    const ls = state.wind ? Math.sin(ct * 1.5 + lf.phase) * 1.8 : 0;
+    const tf = `translate(${lf.base.x} ${lf.base.y}) rotate(${(lf.base.rot + ls).toFixed(2)}) scale(${lf.base.sc})`;
+    lf.wg.setAttribute("transform", tf);
+    lf.ig.setAttribute("transform", tf);
+  }
+
+  // Concentric Camellia petals unfurl outward — paper undercoat occludes outer ink IMMEDIATELY (zero X-ray at t=6.2s!)
+  for (const pt of petalItems) {
+    const pWash = easeOutCubic(invLerp(pt.t0, pt.t0 + 1.1, ct));
+    const pInk  = easeOutCubic(invLerp(pt.tInk, pt.tInk + 1.0, ct));
+    const vis   = Math.max(pWash, pInk);
+    const sc    = 0.08 + 0.92 * Math.max(pWash, pInk * 0.96);
+    const breeze = state.wind ? Math.sin(ct * 1.35 + pt.idx * 0.7) * 1.4 * pWash : 0;
+    pt.pg.setAttribute("transform", `translate(${CX} ${CY}) rotate(${(pt.ang + breeze).toFixed(2)}) scale(${sc.toFixed(3)})`);
+    pt.under.setAttribute("opacity", (vis > 0.02 ? Math.min(1.0, vis * 1.6) : 0).toFixed(3));
+    pt.wg.setAttribute("opacity", pWash.toFixed(3));
+    pt.ig.setAttribute("opacity", (pInk * 0.95).toFixed(3));
+  }
+
+  // Golden stamens & pollen appear
+  for (const st of stamenItems) {
+    const p = easeOutCubic(invLerp(st.t0, st.t0 + 0.65, ct));
+    st.fil.setAttribute("opacity", p.toFixed(3));
+    st.ant.setAttribute("opacity", easeOutCubic(invLerp(st.t0 + 0.2, st.t0 + 0.8, ct)).toFixed(3));
+  }
+  coreDot.setAttribute("opacity", easeOutCubic(invLerp(7.2, 8.0, ct)).toFixed(3));
+
+  // Delicate drifting golden pollen motes (t = 7.8..12.0s)
+  const moteOp = easeOutCubic(invLerp(7.8, 9.4, ct));
+  gMotes.setAttribute("opacity", moteOp.toFixed(3));
+  if (moteOp > 0.01) {
+    for (const m of moteItems) {
+      const drift = state.wind ? Math.sin(ct * 1.2 + m.p) * 5.0 : Math.sin(m.p) * 2.0;
+      m.el.setAttribute("cx", (m.x + drift).toFixed(1));
+      m.el.setAttribute("cy", (m.y - (ct - 7.8) * 3.5).toFixed(1));
+    }
+  }
+
+  // Marginalia annotations & pigment swatch card ink in smoothly
+  const annP = easeOutCubic(invLerp(9.3, 10.6, ct));
+  gAnn.setAttribute("opacity", annP.toFixed(3));
+  document.getElementById("miniSwatch").setAttribute("opacity", easeOutCubic(invLerp(8.8, 10.2, ct)).toFixed(3));
+}
+
+// ---- Controls ----
+document.getElementById("btnPlay").addEventListener("click", () => {
+  state.playing = !state.playing;
+  document.getElementById("btnPlay").textContent = state.playing ? "Pause" : "Play";
+});
+document.getElementById("btnReplay").addEventListener("click", () => {
+  state.t = 0; state.playing = true; document.getElementById("btnPlay").textContent = "Pause"; renderAt(0);
+});
+document.getElementById("rngTime").addEventListener("input", e => {
+  state.playing = false; document.getElementById("btnPlay").textContent = "Play"; renderAt(+e.target.value);
+});
+document.querySelectorAll("[data-chap]").forEach(b => b.addEventListener("click", () => {
+  state.playing = false; document.getElementById("btnPlay").textContent = "Play"; renderAt(+b.dataset.chap);
+}));
+document.querySelectorAll("[data-pal]").forEach(b => b.addEventListener("click", () => {
+  applyPalette(b.dataset.pal); renderAt(state.t);
+}));
+document.getElementById("btnWind").addEventListener("click", () => {
+  state.wind = !state.wind;
+  document.getElementById("btnWind").classList.toggle("active", state.wind);
+  renderAt(state.t);
+});
+
+// Deterministic public API for headless QA & video frame export
+window.herbariumApp = {
+  setPalette: k => { applyPalette(k); renderAt(state.t); },
+  setWind: w => { state.wind = w; document.getElementById("btnWind").classList.toggle("active", w); renderAt(state.t); },
+  setTime: t => { state.playing = false; document.getElementById("btnPlay").textContent = "Play"; renderAt(t); },
+  getState: () => ({ ...state }),
+};
+window.renderAtTime = t => {
+  state.playing = false;
+  state.wind = false;
+  document.getElementById("btnPlay").textContent = "Play";
+  document.getElementById("btnWind").classList.remove("active");
+  renderAt(t);
+};
+
+applyPalette("rose");
+renderAt(0.2);
+
+// Start smoothly paused at full plate if ?static=1 else play organic animation loop
+if (new URLSearchParams(location.search).get("static") === "1") {
+  state.playing = false; renderAt(11.4);
+}
+let lt = performance.now();
+(function loop(now) {
+  const dt = Math.min(0.05, (now - lt) / 1000); lt = now;
+  if (state.playing) {
+    let nt = state.t + dt;
+    if (nt > 12.0) nt = 12.0; // hold gracefully on finished plate with breeze!
+    renderAt(nt);
+    if (nt >= 12.0 && state.wind) {
+      // keep subtle breeze alive cleanly
+      const sway = Math.sin(now * 0.0014) * 1.1;
+      document.getElementById("botanicalRoot").setAttribute("transform", `rotate(${sway.toFixed(2)} 400 620)`);
+    }
+  }
+  requestAnimationFrame(loop);
+})(lt);
+})();
+</script>
+</body>
+</html>

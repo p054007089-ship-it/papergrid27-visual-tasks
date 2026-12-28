@@ -1,0 +1,15 @@
+{
+  "plate": "SOLSTICE HERBARIUM — Plate IV (Camellia Japonica)",
+  "canvas_viewbox": [1280, 720],
+  "duration_sec": 12.0,
+  "petals": { "outer": 7, "mid": 6, "inner": 6, "total": 19 },
+  "stamens": 36,
+  "leaves": 8,
+  "annotations": ["FIG. 01 Imbricate Corolla", "FIG. 02 Stamen Ring", "FIG. 03 Pinnate Venation", "FIG. 04 Unopened Calyx Bud"],
+  "palettes": {
+    "rose": { "label": "CARMINE", "eyebrow": "#8f4246", "outer": ["#c24d58","#e39296","#f6dbd2"] },
+    "indigo": { "label": "INDIGO", "eyebrow": "#334d6d", "outer": ["#3e5e85","#7b9ec0","#dde7f0"] },
+    "ochre": { "label": "OCHRE", "eyebrow": "#8a5a26", "outer": ["#c48238","#e2b46b","#f6e4bd"] }
+  },
+  "filters": ["paperGrain (feTurbulence + feDiffuseLighting)", "inkWobble (feDisplacementMap)", "watercolor (wet-edge blur composite)", "softShadow"]
+}

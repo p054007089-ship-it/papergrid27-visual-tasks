@@ -1,0 +1,18 @@
+{
+  "passed": 4,
+  "total": 4,
+  "checks": {
+    "F2_deterministic_near_exact": true,
+    "F4_clean_mode_hides_hud": true,
+    "F1_zero_console_errors": true,
+    "M1_stage_diffs_gt_2_5": true
+  },
+  "diffs": {
+    "ink_vs_wash": 8.0,
+    "wash_vs_hero": 4.7,
+    "hero_vs_indigo": 3.99
+  },
+  "determinism_mean_diff": 0.0,
+  "determinism_sha256_prefix": "a1cd75e92e78b456",
+  "console_errors": []
+}
