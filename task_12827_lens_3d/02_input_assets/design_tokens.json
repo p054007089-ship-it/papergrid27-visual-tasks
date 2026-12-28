@@ -1,0 +1,23 @@
+{
+  "product": "VECTRA-50 f/1.4",
+  "category": "Fictional cinema prime lens (original industrial design)",
+  "dimensions_model_units": {
+    "mount_flange_z": [-2.66, -1.64],
+    "aperture_ring_z": [-1.62, -0.66],
+    "aperture_knurl_flutes": 72,
+    "mid_barrel_z": [-0.66, 0.36],
+    "focus_ring_z": [0.36, 1.42],
+    "focus_knurl_flutes": 96,
+    "front_baffle_z": [0.94, 1.94],
+    "hood_z": [1.86, 2.48],
+    "iris_blades": 9,
+    "glass_groups": 3
+  },
+  "finishes": {
+    "silver": { "body_rgb": [0.66, 0.65, 0.62], "roughness": 0.24, "metalness": 0.92, "mass_g": 348 },
+    "obsidian": { "body_rgb": [0.055, 0.058, 0.064], "roughness": 0.42, "metalness": 0.48, "mass_g": 348 },
+    "champagne": { "body_rgb": [0.62, 0.53, 0.40], "roughness": 0.26, "metalness": 0.92, "mass_g": 392 }
+  },
+  "brass_mount_rgb": [0.94, 0.58, 0.14],
+  "coating_palette": { "emerald": [0.05, 0.88, 0.56], "violet": [0.58, 0.16, 0.96] }
+}
