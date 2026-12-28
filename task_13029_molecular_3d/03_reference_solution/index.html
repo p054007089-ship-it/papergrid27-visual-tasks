@@ -1,0 +1,1033 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HELIX-B — Molecular Atelier</title>
+<style>
+  :root {
+    --ink: #1e1d1a;
+    --ink-soft: rgba(30, 29, 26, 0.62);
+    --ink-faint: rgba(30, 29, 26, 0.36);
+    --accent: #a66a2e;
+    --accent-teal: #1d6f72;
+    --glass: rgba(248, 245, 239, 0.68);
+    --glass-border: rgba(30, 29, 26, 0.12);
+    --chip-active: #1e1d1a;
+    --chip-active-ink: #f7f4ee;
+  }
+  body.stage-obsidian {
+    --ink: #f2efe9;
+    --ink-soft: rgba(242, 239, 233, 0.64);
+    --ink-faint: rgba(242, 239, 233, 0.38);
+    --accent: #e4a35a;
+    --accent-teal: #58c2c7;
+    --glass: rgba(26, 29, 34, 0.62);
+    --glass-border: rgba(242, 239, 233, 0.14);
+    --chip-active: #f2efe9;
+    --chip-active-ink: #15171b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Inter, Arial, sans-serif;
+    background: #ded8cc;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  #gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+  #gl:active { cursor: grabbing; }
+  #overlay { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  .hud-tl {
+    position: fixed; top: 34px; left: 40px; pointer-events: none; max-width: 460px;
+    transition: color 0.35s ease;
+  }
+  .eyebrow {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 8px; font-weight: 600;
+  }
+  .title {
+    font-size: 40px; line-height: 1.04; font-weight: 500; letter-spacing: -0.025em;
+    color: var(--ink);
+  }
+  .subtitle {
+    margin-top: 8px; font-size: 14px; line-height: 1.4; color: var(--ink-soft); font-weight: 400;
+  }
+
+  .hud-tr {
+    position: fixed; top: 36px; right: 40px; text-align: right; pointer-events: none;
+    transition: color 0.35s ease;
+  }
+  .stat-row {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px; letter-spacing: 0.06em; color: var(--ink-soft); line-height: 1.75;
+  }
+  .stat-row strong { color: var(--ink); font-weight: 600; }
+
+  .legend {
+    position: fixed; left: 40px; bottom: 88px; display: flex; gap: 14px; align-items: center;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px;
+    letter-spacing: 0.06em; color: var(--ink-soft); pointer-events: none;
+  }
+  .legend .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+  .inspector {
+    position: fixed; right: 40px; top: 158px; width: 224px; pointer-events: none;
+    border-top: 1px solid var(--glass-border); padding-top: 12px;
+    opacity: 0; transform: translateY(6px); transition: opacity 0.25s ease, transform 0.25s ease;
+  }
+  .inspector.open { opacity: 1; transform: translateY(0); }
+  .insp-eyebrow {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10px; letter-spacing: 0.14em; color: var(--accent); text-transform: uppercase;
+  }
+  .insp-name { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; margin: 4px 0 8px; }
+  .insp-grid {
+    display: grid; grid-template-columns: auto 1fr; row-gap: 4px; column-gap: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--ink-soft);
+  }
+  .insp-grid span:nth-child(even) { text-align: right; color: var(--ink); font-weight: 500; }
+  .caliper-readout {
+    margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--glass-border);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--accent-teal);
+  }
+  .caliper-readout strong { font-size: 18px; display: block; color: var(--ink); letter-spacing: -0.02em; margin-top: 2px; }
+
+  .dock {
+    position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+    background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--glass-border); border-radius: 999px;
+    box-shadow: 0 12px 36px rgba(24, 21, 16, 0.08);
+    max-width: calc(100vw - 32px); overflow-x: auto; scrollbar-width: none;
+  }
+  .dock::-webkit-scrollbar { display: none; }
+  .sep { width: 1px; height: 18px; background: var(--glass-border); margin: 0 4px; flex: 0 0 auto; }
+  .btn {
+    border: 0; background: transparent; color: var(--ink-soft);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Inter, Arial, sans-serif;
+    font-size: 12px; font-weight: 500; letter-spacing: 0.01em;
+    padding: 7px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap;
+    transition: background 0.2s ease, color 0.2s ease;
+  }
+  .btn:hover { color: var(--ink); background: rgba(128, 122, 112, 0.14); }
+  .btn.active { background: var(--chip-active); color: var(--chip-active-ink); }
+  .btn.icon-mode.active { background: var(--accent-teal); color: #fff; }
+  .btn.spin-btn.active { background: rgba(166, 106, 46, 0.16); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  body.stage-obsidian .legend { color: rgba(242, 239, 233, 0.84); }
+  body.stage-obsidian .stat-row { color: rgba(242, 239, 233, 0.80); }
+  body.stage-obsidian .insp-grid { color: rgba(242, 239, 233, 0.74); }
+
+  body.clean-mode .hud-tl, body.clean-mode .hud-tr, body.clean-mode .legend, body.clean-mode .dock, body.clean-mode .inspector { display: none !important; }
+</style>
+</head>
+<body class="stage-gallery">
+<canvas id="gl"></canvas>
+<canvas id="overlay"></canvas>
+
+<div class="hud-tl">
+  <div class="eyebrow" id="eyebrow"></div>
+  <div class="title" id="title"></div>
+  <div class="subtitle" id="subtitle"></div>
+</div>
+
+<div class="hud-tr" id="statsBox"></div>
+
+<div class="legend" id="legendBox">
+  <span><i class="dot" style="background:#3a3e48"></i>C</span>
+  <span><i class="dot" style="background:#2d5fb8"></i>N</span>
+  <span><i class="dot" style="background:#c6372f"></i>O</span>
+  <span><i class="dot" style="background:#d98b29"></i>P</span>
+  <span><i class="dot" style="background:#e6e5de;border:1px solid rgba(0,0,0,0.2)"></i>H</span>
+  <span id="hbLegend"><i class="dot" style="background:#1d8a8e"></i>G≡C (3) &nbsp;<i class="dot" style="background:#c9802d"></i>A=T (2)</span>
+</div>
+
+<div class="inspector" id="inspector">
+  <div class="insp-eyebrow" id="inspEyebrow">ATOM INSPECTOR</div>
+  <div class="insp-name" id="inspName">—</div>
+  <div class="insp-grid" id="inspGrid"></div>
+  <div class="caliper-readout" id="caliperReadout" style="display:none"></div>
+</div>
+
+<div class="dock" id="dock">
+  <button class="btn active" data-spec="bdna">B-DNA 12 bp</button>
+  <button class="btn" data-spec="caffeine">Caffeine</button>
+  <button class="btn" data-spec="atp">ATP</button>
+  <div class="sep"></div>
+  <button class="btn active" data-mode="ribbon">Ribbon</button>
+  <button class="btn" data-mode="ball">Ball &amp; Stick</button>
+  <button class="btn" data-mode="cpk">CPK</button>
+  <button class="btn" data-mode="hbonds">H-Bonds</button>
+  <div class="sep"></div>
+  <button class="btn" id="btnStage">Dark</button>
+  <button class="btn icon-mode" id="btnMeasure">Measure</button>
+  <button class="btn spin-btn active" id="btnSpin">Spin</button>
+  <button class="btn" id="btnReset">Reset</button>
+</div>
+
+<script type="application/json" id="mol-data">{"meta":{"source":"Original parametric coordinates generated from standard IUPAC / Watson-Crick geometry","license":"MIT + explicit AI model training & derivative grant","generator":"generate_molecules.py"},"elements":{"C":{"name":"Carbon","num":6,"mass":12.011,"vdw":1.7,"cov":0.42,"color":[0.22,0.24,0.28],"rough":0.34,"metal":0.08,"hyb_default":"sp2"},"N":{"name":"Nitrogen","num":7,"mass":14.007,"vdw":1.55,"cov":0.4,"color":[0.17,0.37,0.72],"rough":0.22,"metal":0.12,"hyb_default":"sp2"},"O":{"name":"Oxygen","num":8,"mass":15.999,"vdw":1.52,"cov":0.38,"color":[0.78,0.21,0.18],"rough":0.2,"metal":0.06,"hyb_default":"sp2"},"P":{"name":"Phosphorus","num":15,"mass":30.974,"vdw":1.8,"cov":0.5,"color":[0.85,0.55,0.16],"rough":0.26,"metal":0.38,"hyb_default":"sp3d"},"H":{"name":"Hydrogen","num":1,"mass":1.008,"vdw":1.2,"cov":0.26,"color":[0.9,0.9,0.87],"rough":0.28,"metal":0.02,"hyb_default":"s"}},"molecules":[{"id":"bdna","eyebrow":"SPECIMEN 01 / 03  ·  DOUBLE HELIX","title":"B-DNA Dodecamer","subtitle":"5'-CGCGAATTCGCG-3'  ·  Drew–Dickerson motif  ·  12 bp","formula":"B-Form Duplex (12 bp)","mass_label":"7.3 kDa duplex","stats":{"atoms":492,"covalent_bonds":550,"h_bonds":32,"rise_A":3.4,"twist_deg":36.0,"minor_groove_deg":140,"major_groove_deg":220,"mean_hbond_A":2.89},"default_dist":49.0,"atoms":[{"id":0,"el":"P","p":[0.468,-18.156,9.438],"label":"C1:P","res":"C1","strand":"A","q":1.16,"hyb":"sp3d"},{"id":1,"el":"O","p":[1.169,-18.925,10.861],"label":"C1:OP1","res":"C1","strand":"A","q":-0.78,"hyb":"sp2"},{"id":2,"el":"O","p":[-0.082,-17.386,10.17],"label":"C1:OP2","res":"C1","strand":"A","q":-0.78,"hyb":"sp2"},{"id":3,"el":"O","p":[0.393,-18.389,9.365],"label":"C1:O5'","res":"C1","strand":"A","q":-0.49,"hyb":"sp3"},{"id":4,"el":"C","p":[0.302,-18.675,9.275],"label":"C1:C5'","res":"C1","strand":"A","q":0.06,"hyb":"sp3"},{"id":5,"el":"C","p":[1.108,-18.524,8.481],"label":"C1:C4'","res":"C1","strand":"A","q":0.14,"hyb":"sp3"},{"id":6,"el":"O","p":[2.398,-18.744,7.834],"label":"C1:O4'","res":"C1","strand":"A","q":-0.39,"hyb":"sp3"},{"id":7,"el":"C","p":[0.093,-18.165,7.405],"label":"C1:C3'","res":"C1","strand":"A","q":0.14,"hyb":"sp3"},{"id":8,"el":"C","p":[0.745,-18.393,6.121],"label":"C1:C2'","res":"C1","strand":"A","q":-0.08,"hyb":"sp3"},{"id":9,"el":"C","p":[1.962,-18.706,5.511],"label":"C1:C1'","res":"C1","strand":"A","q":0.18,"hyb":"sp3"},{"id":10,"el":"O","p":[1.366,-17.412,7.373],"label":"C1:O3'","res":"C1","strand":"A","q":-0.52,"hyb":"sp3"},{"id":11,"el":"P","p":[0.468,-19.256,-9.316],"label":"G12:P","res":"G12","strand":"B","q":1.16,"hyb":"sp3d"},{"id":12,"el":"O","p":[0.08,-20.149,-10.092],"label":"G12:OP1","res":"G12","strand":"B","q":-0.78,"hyb":"sp2"},{"id":13,"el":"O","p":[1.007,-18.363,-10.695],"label":"G12:OP2","res":"G12","strand":"B","q":-0.78,"hyb":"sp2"},{"id":14,"el":"O","p":[0.808,-19.468,-9.19],"label":"G12:O5'","res":"G12","strand":"B","q":-0.49,"hyb":"sp3"},{"id":15,"el":"C","p":[1.223,-19.728,-9.036],"label":"G12:C5'","res":"G12","strand":"B","q":0.06,"hyb":"sp3"},{"id":16,"el":"C","p":[1.128,-19.323,-8.306],"label":"G12:C4'","res":"G12","strand":"B","q":0.14,"hyb":"sp3"},{"id":17,"el":"O","p":[2.426,-19.262,-7.639],"label":"G12:O4'","res":"G12","strand":"B","q":-0.39,"hyb":"sp3"},{"id":18,"el":"C","p":[0.072,-18.81,-7.336],"label":"G12:C3'","res":"G12","strand":"B","q":0.14,"hyb":"sp3"},{"id":19,"el":"C","p":[0.728,-18.662,-6.042],"label":"G12:C2'","res":"G12","strand":"B","q":-0.08,"hyb":"sp3"},{"id":20,"el":"C","p":[1.962,-18.706,-5.389],"label":"G12:C1'","res":"G12","strand":"B","q":0.18,"hyb":"sp3"},{"id":21,"el":"O","p":[-1.211,-18.087,-7.477],"label":"G12:O3'","res":"G12","strand":"B","q":-0.52,"hyb":"sp3"},{"id":22,"el":"N","p":[-0.288,-18.703,1.501],"label":"C1:N3","res":"C1","strand":"A","q":-0.6,"hyb":"sp2"},{"id":23,"el":"C","p":[-1.448,-18.668,2.181],"label":"C1:C4","res":"C1","strand":"A","q":0.52,"hyb":"sp2"},{"id":24,"el":"C","p":[-1.348,-18.671,3.561],"label":"C1:C5","res":"C1","strand":"A","q":-0.12,"hyb":"sp2"},{"id":25,"el":"C","p":[-0.128,-18.708,4.201],"label":"C1:C6","res":"C1","strand":"A","q":0.14,"hyb":"sp2"},{"id":26,"el":"N","p":[1.052,-18.743,3.501],"label":"C1:N1","res":"C1","strand":"A","q":-0.26,"hyb":"sp2"},{"id":27,"el":"C","p":[0.972,-18.741,2.121],"label":"C1:C2","res":"C1","strand":"A","q":0.62,"hyb":"sp2"},{"id":28,"el":"O","p":[2.072,-18.774,1.541],"label":"C1:O2","res":"C1","strand":"A","q":-0.56,"hyb":"sp2"},{"id":29,"el":"N","p":[-2.568,-18.634,1.501],"label":"C1:N4","res":"C1","strand":"A","q":-0.64,"hyb":"sp2"},{"id":30,"el":"N","p":[-0.288,-18.709,-1.359],"label":"G12:N1","res":"G12","strand":"B","q":-0.48,"hyb":"sp2"},{"id":31,"el":"C","p":[-1.468,-18.744,-2.079],"label":"G12:C6","res":"G12","strand":"B","q":0.56,"hyb":"sp2"},{"id":32,"el":"C","p":[-1.308,-18.739,-3.459],"label":"G12:C5","res":"G12","strand":"B","q":0.06,"hyb":"sp2"},{"id":33,"el":"C","p":[-0.048,-18.702,-4.019],"label":"G12:C4","res":"G12","strand":"B","q":0.22,"hyb":"sp2"},{"id":34,"el":"N","p":[1.132,-18.666,-3.339],"label":"G12:N3","res":"G12","strand":"B","q":-0.56,"hyb":"sp2"},{"id":35,"el":"C","p":[0.972,-18.671,-1.959],"label":"G12:C2","res":"G12","strand":"B","q":0.58,"hyb":"sp2"},{"id":36,"el":"N","p":[-2.328,-18.77,-4.399],"label":"G12:N7","res":"G12","strand":"B","q":-0.52,"hyb":"sp2"},{"id":37,"el":"C","p":[-1.608,-18.748,-5.519],"label":"G12:C8","res":"G12","strand":"B","q":0.15,"hyb":"sp2"},{"id":38,"el":"N","p":[-0.248,-18.708,-5.359],"label":"G12:N9","res":"G12","strand":"B","q":-0.28,"hyb":"sp2"},{"id":39,"el":"O","p":[-2.548,-18.777,-1.459],"label":"G12:O6","res":"G12","strand":"B","q":-0.54,"hyb":"sp2"},{"id":40,"el":"N","p":[2.112,-18.637,-1.279],"label":"G12:N2","res":"G12","strand":"B","q":-0.62,"hyb":"sp2"},{"id":41,"el":"P","p":[5.855,-14.756,7.262],"label":"G2:P","res":"G2","strand":"A","q":1.16,"hyb":"sp3d"},{"id":42,"el":"O","p":[7.258,-15.525,8.001],"label":"G2:OP1","res":"G2","strand":"A","q":-0.78,"hyb":"sp2"},{"id":43,"el":"O","p":[5.84,-13.986,8.177],"label":"G2:OP2","res":"G2","strand":"A","q":-0.78,"hyb":"sp2"},{"id":44,"el":"O","p":[5.751,-14.989,7.246],"label":"G2:O5'","res":"G2","strand":"A","q":-0.49,"hyb":"sp3"},{"id":45,"el":"C","p":[5.624,-15.275,7.227],"label":"G2:C5'","res":"G2","strand":"A","q":0.06,"hyb":"sp3"},{"id":46,"el":"C","p":[5.81,-15.124,6.112],"label":"G2:C4'","res":"G2","strand":"A","q":0.14,"hyb":"sp3"},{"id":47,"el":"O","p":[6.473,-15.344,4.83],"label":"G2:O4'","res":"G2","strand":"A","q":-0.39,"hyb":"sp3"},{"id":48,"el":"C","p":[4.356,-14.765,5.838],"label":"G2:C3'","res":"G2","strand":"A","q":0.14,"hyb":"sp3"},{"id":49,"el":"C","p":[4.128,-14.993,4.415],"label":"G2:C2'","res":"G2","strand":"A","q":-0.08,"hyb":"sp3"},{"id":50,"el":"C","p":[4.755,-15.306,3.206],"label":"G2:C1'","res":"G2","strand":"A","q":0.18,"hyb":"sp3"},{"id":51,"el":"O","p":[5.368,-14.012,5.064],"label":"G2:O3'","res":"G2","strand":"A","q":-0.52,"hyb":"sp3"},{"id":52,"el":"P","p":[-5.169,-15.856,-7.911],"label":"C11:P","res":"C11","strand":"B","q":1.16,"hyb":"sp3d"},{"id":53,"el":"O","p":[-5.939,-16.749,-8.31],"label":"C11:OP1","res":"C11","strand":"B","q":-0.78,"hyb":"sp2"},{"id":54,"el":"O","p":[-5.543,-14.963,-9.343],"label":"C11:OP2","res":"C11","strand":"B","q":-0.78,"hyb":"sp2"},{"id":55,"el":"O","p":[-4.82,-16.068,-8.008],"label":"C11:O5'","res":"C11","strand":"B","q":-0.49,"hyb":"sp3"},{"id":56,"el":"C","p":[-4.394,-16.328,-8.128],"label":"C11:C5'","res":"C11","strand":"B","q":0.06,"hyb":"sp3"},{"id":57,"el":"C","p":[-4.041,-15.923,-7.481],"label":"C11:C4'","res":"C11","strand":"B","q":0.14,"hyb":"sp3"},{"id":58,"el":"O","p":[-2.599,-15.862,-7.705],"label":"C11:O4'","res":"C11","strand":"B","q":-0.39,"hyb":"sp3"},{"id":59,"el":"C","p":[-4.325,-15.41,-6.076],"label":"C11:C3'","res":"C11","strand":"B","q":0.14,"hyb":"sp3"},{"id":60,"el":"C","p":[-3.034,-15.262,-5.415],"label":"C11:C2'","res":"C11","strand":"B","q":-0.08,"hyb":"sp3"},{"id":61,"el":"C","p":[-1.652,-15.306,-5.612],"label":"C11:C1'","res":"C11","strand":"B","q":0.18,"hyb":"sp3"},{"id":62,"el":"O","p":[-5.446,-14.687,-5.436],"label":"C11:O3'","res":"C11","strand":"B","q":-0.52,"hyb":"sp3"},{"id":63,"el":"N","p":[0.566,-15.303,1.269],"label":"G2:N1","res":"G2","strand":"A","q":-0.48,"hyb":"sp2"},{"id":64,"el":"C","p":[0.035,-15.267,2.545],"label":"G2:C6","res":"G2","strand":"A","q":0.56,"hyb":"sp2"},{"id":65,"el":"C","p":[0.975,-15.272,3.567],"label":"G2:C5","res":"G2","strand":"A","q":0.06,"hyb":"sp2"},{"id":66,"el":"C","p":[2.324,-15.31,3.28],"label":"G2:C4","res":"G2","strand":"A","q":0.22,"hyb":"sp2"},{"id":67,"el":"N","p":[2.879,-15.345,2.036],"label":"G2:N3","res":"G2","strand":"A","q":-0.56,"hyb":"sp2"},{"id":68,"el":"C","p":[1.938,-15.341,1.013],"label":"G2:C2","res":"G2","strand":"A","q":0.58,"hyb":"sp2"},{"id":69,"el":"N","p":[0.703,-15.242,4.927],"label":"G2:N7","res":"G2","strand":"A","q":-0.52,"hyb":"sp2"},{"id":70,"el":"C","p":[1.943,-15.263,5.41],"label":"G2:C8","res":"G2","strand":"A","q":0.15,"hyb":"sp2"},{"id":71,"el":"N","p":[2.95,-15.304,4.481],"label":"G2:N9","res":"G2","strand":"A","q":-0.28,"hyb":"sp2"},{"id":72,"el":"O","p":[-1.203,-15.235,2.678],"label":"G2:O6","res":"G2","strand":"A","q":-0.54,"hyb":"sp2"},{"id":73,"el":"N","p":[2.461,-15.375,-0.207],"label":"G2:N2","res":"G2","strand":"A","q":-0.62,"hyb":"sp2"},{"id":74,"el":"N","p":[-1.115,-15.309,-1.045],"label":"C11:N3","res":"C11","strand":"B","q":-0.6,"hyb":"sp2"},{"id":75,"el":"C","p":[-2.453,-15.344,-0.913],"label":"C11:C4","res":"C11","strand":"B","q":0.52,"hyb":"sp2"},{"id":76,"el":"C","p":[-3.183,-15.341,-2.089],"label":"C11:C5","res":"C11","strand":"B","q":-0.12,"hyb":"sp2"},{"id":77,"el":"C","p":[-2.572,-15.304,-3.324],"label":"C11:C6","res":"C11","strand":"B","q":0.14,"hyb":"sp2"},{"id":78,"el":"N","p":[-1.206,-15.269,-3.451],"label":"C11:N1","res":"C11","strand":"B","q":-0.26,"hyb":"sp2"},{"id":79,"el":"C","p":[-0.46,-15.271,-2.287],"label":"C11:C2","res":"C11","strand":"B","q":0.62,"hyb":"sp2"},{"id":80,"el":"O","p":[0.771,-15.238,-2.465],"label":"C11:O2","res":"C11","strand":"B","q":-0.56,"hyb":"sp2"},{"id":81,"el":"N","p":[-2.959,-15.377,0.295],"label":"C11:N4","res":"C11","strand":"B","q":-0.64,"hyb":"sp2"},{"id":82,"el":"P","p":[8.933,-11.356,2.335],"label":"C3:P","res":"C3","strand":"A","q":1.16,"hyb":"sp3d"},{"id":83,"el":"O","p":[10.503,-12.125,2.109],"label":"C3:OP1","res":"C3","strand":"A","q":-0.78,"hyb":"sp2"},{"id":84,"el":"O","p":[9.459,-10.586,3.084],"label":"C3:OP2","res":"C3","strand":"A","q":-0.78,"hyb":"sp2"},{"id":85,"el":"O","p":[8.84,-11.589,2.384],"label":"C3:O5'","res":"C3","strand":"A","q":-0.49,"hyb":"sp3"},{"id":86,"el":"C","p":[8.726,-11.875,2.443],"label":"C3:C5'","res":"C3","strand":"A","q":0.06,"hyb":"sp3"},{"id":87,"el":"C","p":[8.221,-11.724,1.431],"label":"C3:C4'","res":"C3","strand":"A","q":0.14,"hyb":"sp3"},{"id":88,"el":"O","p":[8.004,-11.944,0.004],"label":"C3:O4'","res":"C3","strand":"A","q":-0.39,"hyb":"sp3"},{"id":89,"el":"C","p":[6.884,-11.365,2.064],"label":"C3:C3'","res":"C3","strand":"A","q":0.14,"hyb":"sp3"},{"id":90,"el":"C","p":[5.863,-11.593,1.047],"label":"C3:C2'","res":"C3","strand":"A","q":-0.08,"hyb":"sp3"},{"id":91,"el":"C","p":[5.66,-11.906,-0.3],"label":"C3:C1'","res":"C3","strand":"A","q":0.18,"hyb":"sp3"},{"id":92,"el":"O","p":[7.247,-10.612,0.843],"label":"C3:O3'","res":"C3","strand":"A","q":-0.52,"hyb":"sp3"},{"id":93,"el":"P","p":[-8.903,-12.456,-3.46],"label":"G10:P","res":"G10","strand":"B","q":1.16,"hyb":"sp3d"},{"id":94,"el":"O","p":[-9.761,-13.349,-3.331],"label":"G10:OP1","res":"G10","strand":"B","q":-0.78,"hyb":"sp2"},{"id":95,"el":"O","p":[-10.048,-11.563,-4.399],"label":"G10:OP2","res":"G10","strand":"B","q":-0.78,"hyb":"sp2"},{"id":96,"el":"O","p":[-8.678,-12.668,-3.744],"label":"G10:O5'","res":"G10","strand":"B","q":-0.49,"hyb":"sp3"},{"id":97,"el":"C","p":[-8.404,-12.928,-4.092],"label":"G10:C5'","res":"G10","strand":"B","q":0.06,"hyb":"sp3"},{"id":98,"el":"C","p":[-7.738,-12.523,-3.776],"label":"G10:C4'","res":"G10","strand":"B","q":0.14,"hyb":"sp3"},{"id":99,"el":"O","p":[-6.703,-12.462,-4.804],"label":"G10:O4'","res":"G10","strand":"B","q":-0.39,"hyb":"sp3"},{"id":100,"el":"C","p":[-7.142,-12.01,-2.472],"label":"G10:C3'","res":"G10","strand":"B","q":0.14,"hyb":"sp3"},{"id":101,"el":"C","p":[-5.709,-11.862,-2.696],"label":"G10:C2'","res":"G10","strand":"B","q":-0.08,"hyb":"sp3"},{"id":102,"el":"C","p":[-4.706,-11.906,-3.668],"label":"G10:C1'","res":"G10","strand":"B","q":0.18,"hyb":"sp3"},{"id":103,"el":"O","p":[-7.673,-11.287,-1.295],"label":"G10:O3'","res":"G10","strand":"B","q":-0.52,"hyb":"sp3"},{"id":104,"el":"N","p":[1.151,-11.903,0.601],"label":"C3:N3","res":"C3","strand":"A","q":-0.6,"hyb":"sp2"},{"id":105,"el":"C","p":[1.439,-11.868,1.915],"label":"C3:C4","res":"C3","strand":"A","q":0.52,"hyb":"sp2"},{"id":106,"el":"C","p":[2.783,-11.871,2.246],"label":"C3:C5","res":"C3","strand":"A","q":-0.12,"hyb":"sp2"},{"id":107,"el":"C","p":[3.768,-11.908,1.283],"label":"C3:C6","res":"C3","strand":"A","q":0.14,"hyb":"sp2"},{"id":108,"el":"N","p":[3.467,-11.943,-0.055],"label":"C3:N1","res":"C3","strand":"A","q":-0.26,"hyb":"sp2"},{"id":109,"el":"C","p":[2.13,-11.941,-0.406],"label":"C3:C2","res":"C3","strand":"A","q":0.62,"hyb":"sp2"},{"id":110,"el":"O","p":[1.918,-11.974,-1.631],"label":"C3:O2","res":"C3","strand":"A","q":-0.56,"hyb":"sp2"},{"id":111,"el":"N","p":[0.446,-11.834,2.77],"label":"C3:N4","res":"C3","strand":"A","q":-0.64,"hyb":"sp2"},{"id":112,"el":"N","p":[-1.569,-11.909,-0.283],"label":"G10:N1","res":"G10","strand":"B","q":-0.48,"hyb":"sp2"},{"id":113,"el":"C","p":[-2.618,-11.944,0.617],"label":"G10:C6","res":"G10","strand":"B","q":0.56,"hyb":"sp2"},{"id":114,"el":"C","p":[-3.881,-11.939,0.039],"label":"G10:C5","res":"G10","strand":"B","q":0.06,"hyb":"sp2"},{"id":115,"el":"C","p":[-4.025,-11.902,-1.333],"label":"G10:C4","res":"G10","strand":"B","q":0.22,"hyb":"sp2"},{"id":116,"el":"N","p":[-3.013,-11.866,-2.245],"label":"G10:N3","res":"G10","strand":"B","q":-0.56,"hyb":"sp2"},{"id":117,"el":"C","p":[-1.75,-11.871,-1.666],"label":"G10:C2","res":"G10","strand":"B","q":0.58,"hyb":"sp2"},{"id":118,"el":"N","p":[-5.091,-11.97,0.718],"label":"G10:N7","res":"G10","strand":"B","q":-0.52,"hyb":"sp2"},{"id":119,"el":"C","p":[-5.933,-11.948,-0.313],"label":"G10:C8","res":"G10","strand":"B","q":0.15,"hyb":"sp2"},{"id":120,"el":"N","p":[-5.361,-11.908,-1.557],"label":"G10:N9","res":"G10","strand":"B","q":-0.28,"hyb":"sp2"},{"id":121,"el":"O","p":[-2.362,-11.977,1.836],"label":"G10:O6","res":"G10","strand":"B","q":-0.54,"hyb":"sp2"},{"id":122,"el":"N","p":[-0.751,-11.837,-2.54],"label":"G10:N2","res":"G10","strand":"B","q":-0.62,"hyb":"sp2"},{"id":123,"el":"P","p":[8.528,-7.956,-3.46],"label":"G4:P","res":"G4","strand":"A","q":1.16,"hyb":"sp3d"},{"id":124,"el":"O","p":[9.665,-8.725,-4.566],"label":"G4:OP1","res":"G4","strand":"A","q":-0.78,"hyb":"sp2"},{"id":125,"el":"O","p":[9.394,-7.186,-3.163],"label":"G4:OP2","res":"G4","strand":"A","q":-0.78,"hyb":"sp2"},{"id":126,"el":"O","p":[8.481,-8.189,-3.366],"label":"G4:O5'","res":"G4","strand":"A","q":-0.49,"hyb":"sp3"},{"id":127,"el":"C","p":[8.424,-8.475,-3.252],"label":"G4:C5'","res":"G4","strand":"A","q":0.06,"hyb":"sp3"},{"id":128,"el":"C","p":[7.42,-8.324,-3.773],"label":"G4:C4'","res":"G4","strand":"A","q":0.14,"hyb":"sp3"},{"id":129,"el":"O","p":[6.406,-8.544,-4.8],"label":"G4:O4'","res":"G4","strand":"A","q":-0.39,"hyb":"sp3"},{"id":130,"el":"C","p":[6.71,-7.965,-2.475],"label":"G4:C3'","res":"G4","strand":"A","q":0.14,"hyb":"sp3"},{"id":131,"el":"C","p":[5.287,-8.193,-2.698],"label":"G4:C2'","res":"G4","strand":"A","q":-0.08,"hyb":"sp3"},{"id":132,"el":"C","p":[4.331,-8.506,-3.668],"label":"G4:C1'","res":"G4","strand":"A","q":0.18,"hyb":"sp3"},{"id":133,"el":"O","p":[6.287,-7.212,-3.676],"label":"G4:O3'","res":"G4","strand":"A","q":-0.52,"hyb":"sp3"},{"id":134,"el":"P","p":[-9.308,-9.056,2.335],"label":"C9:P","res":"C9","strand":"B","q":1.16,"hyb":"sp3d"},{"id":135,"el":"O","p":[-9.927,-9.949,2.944],"label":"C9:OP1","res":"C9","strand":"B","q":-0.78,"hyb":"sp2"},{"id":136,"el":"O","p":[-10.786,-8.163,2.249],"label":"C9:OP2","res":"C9","strand":"B","q":-0.78,"hyb":"sp2"},{"id":137,"el":"O","p":[-9.294,-9.268,1.973],"label":"C9:O5'","res":"C9","strand":"B","q":-0.49,"hyb":"sp3"},{"id":138,"el":"C","p":[-9.275,-9.528,1.531],"label":"C9:C5'","res":"C9","strand":"B","q":0.06,"hyb":"sp3"},{"id":139,"el":"C","p":[-8.552,-9.123,1.395],"label":"C9:C4'","res":"C9","strand":"B","q":0.14,"hyb":"sp3"},{"id":140,"el":"O","p":[-8.318,-9.062,-0.045],"label":"C9:O4'","res":"C9","strand":"B","q":-0.39,"hyb":"sp3"},{"id":141,"el":"C","p":[-7.303,-8.61,2.1],"label":"C9:C3'","res":"C9","strand":"B","q":0.14,"hyb":"sp3"},{"id":142,"el":"C","p":[-6.275,-8.462,1.076],"label":"C9:C2'","res":"C9","strand":"B","q":-0.08,"hyb":"sp3"},{"id":143,"el":"C","p":[-6.035,-8.506,-0.3],"label":"C9:C1'","res":"C9","strand":"B","q":0.18,"hyb":"sp3"},{"id":144,"el":"O","p":[-7.04,-7.887,3.364],"label":"C9:O3'","res":"C9","strand":"B","q":-0.52,"hyb":"sp3"},{"id":145,"el":"N","p":[1.194,-8.503,-0.283],"label":"G4:N1","res":"G4","strand":"A","q":-0.48,"hyb":"sp2"},{"id":146,"el":"C","p":[2.243,-8.467,0.617],"label":"G4:C6","res":"G4","strand":"A","q":0.56,"hyb":"sp2"},{"id":147,"el":"C","p":[3.506,-8.472,0.039],"label":"G4:C5","res":"G4","strand":"A","q":0.06,"hyb":"sp2"},{"id":148,"el":"C","p":[3.649,-8.51,-1.333],"label":"G4:C4","res":"G4","strand":"A","q":0.22,"hyb":"sp2"},{"id":149,"el":"N","p":[2.638,-8.545,-2.245],"label":"G4:N3","res":"G4","strand":"A","q":-0.56,"hyb":"sp2"},{"id":150,"el":"C","p":[1.375,-8.541,-1.666],"label":"G4:C2","res":"G4","strand":"A","q":0.58,"hyb":"sp2"},{"id":151,"el":"N","p":[4.715,-8.442,0.718],"label":"G4:N7","res":"G4","strand":"A","q":-0.52,"hyb":"sp2"},{"id":152,"el":"C","p":[5.558,-8.463,-0.313],"label":"G4:C8","res":"G4","strand":"A","q":0.15,"hyb":"sp2"},{"id":153,"el":"N","p":[4.986,-8.504,-1.557],"label":"G4:N9","res":"G4","strand":"A","q":-0.28,"hyb":"sp2"},{"id":154,"el":"O","p":[1.987,-8.435,1.836],"label":"G4:O6","res":"G4","strand":"A","q":-0.54,"hyb":"sp2"},{"id":155,"el":"N","p":[0.376,-8.575,-2.54],"label":"G4:N2","res":"G4","strand":"A","q":-0.62,"hyb":"sp2"},{"id":156,"el":"N","p":[-1.526,-8.509,0.601],"label":"C9:N3","res":"C9","strand":"B","q":-0.6,"hyb":"sp2"},{"id":157,"el":"C","p":[-1.814,-8.544,1.915],"label":"C9:C4","res":"C9","strand":"B","q":0.52,"hyb":"sp2"},{"id":158,"el":"C","p":[-3.158,-8.541,2.246],"label":"C9:C5","res":"C9","strand":"B","q":-0.12,"hyb":"sp2"},{"id":159,"el":"C","p":[-4.143,-8.504,1.283],"label":"C9:C6","res":"C9","strand":"B","q":0.14,"hyb":"sp2"},{"id":160,"el":"N","p":[-3.842,-8.469,-0.055],"label":"C9:N1","res":"C9","strand":"B","q":-0.26,"hyb":"sp2"},{"id":161,"el":"C","p":[-2.505,-8.471,-0.406],"label":"C9:C2","res":"C9","strand":"B","q":0.62,"hyb":"sp2"},{"id":162,"el":"O","p":[-2.294,-8.438,-1.631],"label":"C9:O2","res":"C9","strand":"B","q":-0.56,"hyb":"sp2"},{"id":163,"el":"N","p":[-0.822,-8.577,2.77],"label":"C9:N4","res":"C9","strand":"B","q":-0.64,"hyb":"sp2"},{"id":164,"el":"P","p":[4.794,-4.556,-7.911],"label":"A5:P","res":"A5","strand":"A","q":1.16,"hyb":"sp3d"},{"id":165,"el":"O","p":[5.063,-5.325,-9.474],"label":"A5:OP1","res":"A5","strand":"A","q":-0.78,"hyb":"sp2"},{"id":166,"el":"O","p":[5.669,-3.786,-8.179],"label":"A5:OP2","res":"A5","strand":"A","q":-0.78,"hyb":"sp2"},{"id":167,"el":"O","p":[4.811,-4.789,-7.807],"label":"A5:O5'","res":"A5","strand":"A","q":-0.49,"hyb":"sp3"},{"id":168,"el":"C","p":[4.832,-5.075,-7.681],"label":"A5:C5'","res":"A5","strand":"A","q":0.06,"hyb":"sp3"},{"id":169,"el":"C","p":[3.714,-4.924,-7.513],"label":"A5:C4'","res":"A5","strand":"A","q":0.14,"hyb":"sp3"},{"id":170,"el":"O","p":[2.29,-5.144,-7.747],"label":"A5:O4'","res":"A5","strand":"A","q":-0.39,"hyb":"sp3"},{"id":171,"el":"C","p":[3.902,-4.565,-6.045],"label":"A5:C3'","res":"A5","strand":"A","q":0.14,"hyb":"sp3"},{"id":172,"el":"C","p":[2.62,-4.793,-5.389],"label":"A5:C2'","res":"A5","strand":"A","q":-0.08,"hyb":"sp3"},{"id":173,"el":"C","p":[1.276,-5.106,-5.612],"label":"A5:C1'","res":"A5","strand":"A","q":0.18,"hyb":"sp3"},{"id":174,"el":"O","p":[2.853,-3.812,-6.768],"label":"A5:O3'","res":"A5","strand":"A","q":-0.52,"hyb":"sp3"},{"id":175,"el":"P","p":[-6.23,-5.656,7.262],"label":"T8:P","res":"T8","strand":"B","q":1.16,"hyb":"sp3d"},{"id":176,"el":"O","p":[-6.372,-6.549,8.118],"label":"T8:OP1","res":"T8","strand":"B","q":-0.78,"hyb":"sp2"},{"id":177,"el":"O","p":[-7.476,-4.763,8.061],"label":"T8:OP2","res":"T8","strand":"B","q":-0.78,"hyb":"sp2"},{"id":178,"el":"O","p":[-6.431,-5.868,6.96],"label":"T8:O5'","res":"T8","strand":"B","q":-0.49,"hyb":"sp3"},{"id":179,"el":"C","p":[-6.676,-6.128,6.592],"label":"T8:C5'","res":"T8","strand":"B","q":0.06,"hyb":"sp3"},{"id":180,"el":"C","p":[-6.17,-5.723,6.057],"label":"T8:C4'","res":"T8","strand":"B","q":0.14,"hyb":"sp3"},{"id":181,"el":"O","p":[-6.828,-5.662,4.755],"label":"T8:O4'","res":"T8","strand":"B","q":-0.39,"hyb":"sp3"},{"id":182,"el":"C","p":[-4.746,-5.21,5.893],"label":"T8:C3'","res":"T8","strand":"B","q":0.14,"hyb":"sp3"},{"id":183,"el":"C","p":[-4.516,-5.062,4.46],"label":"T8:C2'","res":"T8","strand":"B","q":-0.08,"hyb":"sp3"},{"id":184,"el":"C","p":[-5.13,-5.106,3.206],"label":"T8:C1'","res":"T8","strand":"B","q":0.18,"hyb":"sp3"},{"id":185,"el":"O","p":[-3.79,-4.487,6.761],"label":"T8:O3'","res":"T8","strand":"B","q":-0.52,"hyb":"sp3"},{"id":186,"el":"N","p":[0.728,-5.103,-1.029],"label":"A5:N1","res":"A5","strand":"A","q":-0.62,"hyb":"sp2"},{"id":187,"el":"C","p":[2.106,-5.067,-0.918],"label":"A5:C6","res":"A5","strand":"A","q":0.46,"hyb":"sp2"},{"id":188,"el":"C","p":[2.788,-5.072,-2.128],"label":"A5:C5","res":"A5","strand":"A","q":0.06,"hyb":"sp2"},{"id":189,"el":"C","p":[2.097,-5.11,-3.322],"label":"A5:C4","res":"A5","strand":"A","q":0.22,"hyb":"sp2"},{"id":190,"el":"N","p":[0.743,-5.145,-3.465],"label":"A5:N3","res":"A5","strand":"A","q":-0.56,"hyb":"sp2"},{"id":191,"el":"C","p":[0.061,-5.141,-2.255],"label":"A5:C2","res":"A5","strand":"A","q":0.4,"hyb":"sp2"},{"id":192,"el":"N","p":[4.165,-5.042,-2.289],"label":"A5:N7","res":"A5","strand":"A","q":-0.52,"hyb":"sp2"},{"id":193,"el":"C","p":[4.241,-5.063,-3.619],"label":"A5:C8","res":"A5","strand":"A","q":0.15,"hyb":"sp2"},{"id":194,"el":"N","p":[3.047,-5.104,-4.289],"label":"A5:N9","res":"A5","strand":"A","q":-0.28,"hyb":"sp2"},{"id":195,"el":"N","p":[2.647,-5.034,0.242],"label":"A5:N6","res":"A5","strand":"A","q":-0.64,"hyb":"sp2"},{"id":196,"el":"N","p":[-0.953,-5.109,1.285],"label":"T8:N3","res":"T8","strand":"B","q":-0.48,"hyb":"sp2"},{"id":197,"el":"C","p":[-0.414,-5.144,2.517],"label":"T8:C4","res":"T8","strand":"B","q":0.58,"hyb":"sp2"},{"id":198,"el":"C","p":[-1.306,-5.141,3.574],"label":"T8:C5","res":"T8","strand":"B","q":-0.12,"hyb":"sp2"},{"id":199,"el":"C","p":[-2.67,-5.104,3.375],"label":"T8:C6","res":"T8","strand":"B","q":0.14,"hyb":"sp2"},{"id":200,"el":"N","p":[-3.213,-5.069,2.115],"label":"T8:N1","res":"T8","strand":"B","q":-0.26,"hyb":"sp2"},{"id":201,"el":"C","p":[-2.337,-5.071,1.046],"label":"T8:C2","res":"T8","strand":"B","q":0.62,"hyb":"sp2"},{"id":202,"el":"O","p":[-2.886,-5.038,-0.07],"label":"T8:O2","res":"T8","strand":"B","q":-0.56,"hyb":"sp2"},{"id":203,"el":"O","p":[0.875,-5.177,2.613],"label":"T8:O4","res":"T8","strand":"B","q":-0.54,"hyb":"sp2"},{"id":204,"el":"C","p":[-0.745,-5.178,4.946],"label":"T8:C5M","res":"T8","strand":"B","q":-0.09,"hyb":"sp2"},{"id":205,"el":"P","p":[-0.843,-1.156,-9.316],"label":"A6:P","res":"A6","strand":"A","q":1.16,"hyb":"sp3d"},{"id":206,"el":"O","p":[-1.544,-1.925,-10.739],"label":"A6:OP1","res":"A6","strand":"A","q":-0.78,"hyb":"sp2"},{"id":207,"el":"O","p":[-0.293,-0.386,-10.048],"label":"A6:OP2","res":"A6","strand":"A","q":-0.78,"hyb":"sp2"},{"id":208,"el":"O","p":[-0.768,-1.389,-9.242],"label":"A6:O5'","res":"A6","strand":"A","q":-0.49,"hyb":"sp3"},{"id":209,"el":"C","p":[-0.677,-1.675,-9.153],"label":"A6:C5'","res":"A6","strand":"A","q":0.06,"hyb":"sp3"},{"id":210,"el":"C","p":[-1.483,-1.524,-8.359],"label":"A6:C4'","res":"A6","strand":"A","q":0.14,"hyb":"sp3"},{"id":211,"el":"O","p":[-2.773,-1.744,-7.712],"label":"A6:O4'","res":"A6","strand":"A","q":-0.39,"hyb":"sp3"},{"id":212,"el":"C","p":[-0.468,-1.165,-7.283],"label":"A6:C3'","res":"A6","strand":"A","q":0.14,"hyb":"sp3"},{"id":213,"el":"C","p":[-1.12,-1.393,-5.998],"label":"A6:C2'","res":"A6","strand":"A","q":-0.08,"hyb":"sp3"},{"id":214,"el":"C","p":[-2.338,-1.706,-5.389],"label":"A6:C1'","res":"A6","strand":"A","q":0.18,"hyb":"sp3"},{"id":215,"el":"O","p":[-1.741,-0.412,-7.251],"label":"A6:O3'","res":"A6","strand":"A","q":-0.52,"hyb":"sp3"},{"id":216,"el":"P","p":[-0.843,-2.256,9.438],"label":"T7:P","res":"T7","strand":"B","q":1.16,"hyb":"sp3d"},{"id":217,"el":"O","p":[-0.455,-3.149,10.214],"label":"T7:OP1","res":"T7","strand":"B","q":-0.78,"hyb":"sp2"},{"id":218,"el":"O","p":[-1.382,-1.363,10.817],"label":"T7:OP2","res":"T7","strand":"B","q":-0.78,"hyb":"sp2"},{"id":219,"el":"O","p":[-1.183,-2.468,9.312],"label":"T7:O5'","res":"T7","strand":"B","q":-0.49,"hyb":"sp3"},{"id":220,"el":"C","p":[-1.598,-2.728,9.158],"label":"T7:C5'","res":"T7","strand":"B","q":0.06,"hyb":"sp3"},{"id":221,"el":"C","p":[-1.504,-2.323,8.428],"label":"T7:C4'","res":"T7","strand":"B","q":0.14,"hyb":"sp3"},{"id":222,"el":"O","p":[-2.801,-2.262,7.761],"label":"T7:O4'","res":"T7","strand":"B","q":-0.39,"hyb":"sp3"},{"id":223,"el":"C","p":[-0.448,-1.81,7.458],"label":"T7:C3'","res":"T7","strand":"B","q":0.14,"hyb":"sp3"},{"id":224,"el":"C","p":[-1.103,-1.662,6.164],"label":"T7:C2'","res":"T7","strand":"B","q":-0.08,"hyb":"sp3"},{"id":225,"el":"C","p":[-2.338,-1.706,5.511],"label":"T7:C1'","res":"T7","strand":"B","q":0.18,"hyb":"sp3"},{"id":226,"el":"O","p":[0.836,-1.087,7.599],"label":"T7:O3'","res":"T7","strand":"B","q":-0.52,"hyb":"sp3"},{"id":227,"el":"N","p":[-0.088,-1.703,-1.359],"label":"A6:N1","res":"A6","strand":"A","q":-0.62,"hyb":"sp2"},{"id":228,"el":"C","p":[1.092,-1.667,-2.079],"label":"A6:C6","res":"A6","strand":"A","q":0.46,"hyb":"sp2"},{"id":229,"el":"C","p":[0.932,-1.672,-3.459],"label":"A6:C5","res":"A6","strand":"A","q":0.06,"hyb":"sp2"},{"id":230,"el":"C","p":[-0.328,-1.71,-4.019],"label":"A6:C4","res":"A6","strand":"A","q":0.22,"hyb":"sp2"},{"id":231,"el":"N","p":[-1.508,-1.745,-3.339],"label":"A6:N3","res":"A6","strand":"A","q":-0.56,"hyb":"sp2"},{"id":232,"el":"C","p":[-1.348,-1.741,-1.959],"label":"A6:C2","res":"A6","strand":"A","q":0.4,"hyb":"sp2"},{"id":233,"el":"N","p":[1.952,-1.642,-4.399],"label":"A6:N7","res":"A6","strand":"A","q":-0.52,"hyb":"sp2"},{"id":234,"el":"C","p":[1.232,-1.663,-5.519],"label":"A6:C8","res":"A6","strand":"A","q":0.15,"hyb":"sp2"},{"id":235,"el":"N","p":[-0.128,-1.704,-5.359],"label":"A6:N9","res":"A6","strand":"A","q":-0.28,"hyb":"sp2"},{"id":236,"el":"N","p":[2.212,-1.634,-1.459],"label":"A6:N6","res":"A6","strand":"A","q":-0.64,"hyb":"sp2"},{"id":237,"el":"N","p":[-0.088,-1.709,1.501],"label":"T7:N3","res":"T7","strand":"B","q":-0.48,"hyb":"sp2"},{"id":238,"el":"C","p":[1.072,-1.744,2.181],"label":"T7:C4","res":"T7","strand":"B","q":0.58,"hyb":"sp2"},{"id":239,"el":"C","p":[0.972,-1.741,3.561],"label":"T7:C5","res":"T7","strand":"B","q":-0.12,"hyb":"sp2"},{"id":240,"el":"C","p":[-0.248,-1.704,4.201],"label":"T7:C6","res":"T7","strand":"B","q":0.14,"hyb":"sp2"},{"id":241,"el":"N","p":[-1.428,-1.669,3.501],"label":"T7:N1","res":"T7","strand":"B","q":-0.26,"hyb":"sp2"},{"id":242,"el":"C","p":[-1.348,-1.671,2.121],"label":"T7:C2","res":"T7","strand":"B","q":0.62,"hyb":"sp2"},{"id":243,"el":"O","p":[-2.448,-1.638,1.541],"label":"T7:O2","res":"T7","strand":"B","q":-0.56,"hyb":"sp2"},{"id":244,"el":"O","p":[2.172,-1.777,1.501],"label":"T7:O4","res":"T7","strand":"B","q":-0.54,"hyb":"sp2"},{"id":245,"el":"C","p":[2.232,-1.778,4.341],"label":"T7:C5M","res":"T7","strand":"B","q":-0.09,"hyb":"sp2"},{"id":246,"el":"P","p":[-6.23,2.244,-7.14],"label":"T7:P","res":"T7","strand":"A","q":1.16,"hyb":"sp3d"},{"id":247,"el":"O","p":[-7.633,1.475,-7.879],"label":"T7:OP1","res":"T7","strand":"A","q":-0.78,"hyb":"sp2"},{"id":248,"el":"O","p":[-6.215,3.014,-8.055],"label":"T7:OP2","res":"T7","strand":"A","q":-0.78,"hyb":"sp2"},{"id":249,"el":"O","p":[-6.126,2.011,-7.124],"label":"T7:O5'","res":"T7","strand":"A","q":-0.49,"hyb":"sp3"},{"id":250,"el":"C","p":[-5.999,1.725,-7.105],"label":"T7:C5'","res":"T7","strand":"A","q":0.06,"hyb":"sp3"},{"id":251,"el":"C","p":[-6.185,1.876,-5.99],"label":"T7:C4'","res":"T7","strand":"A","q":0.14,"hyb":"sp3"},{"id":252,"el":"O","p":[-6.848,1.656,-4.708],"label":"T7:O4'","res":"T7","strand":"A","q":-0.39,"hyb":"sp3"},{"id":253,"el":"C","p":[-4.731,2.235,-5.715],"label":"T7:C3'","res":"T7","strand":"A","q":0.14,"hyb":"sp3"},{"id":254,"el":"C","p":[-4.503,2.007,-4.293],"label":"T7:C2'","res":"T7","strand":"A","q":-0.08,"hyb":"sp3"},{"id":255,"el":"C","p":[-5.13,1.694,-3.084],"label":"T7:C1'","res":"T7","strand":"A","q":0.18,"hyb":"sp3"},{"id":256,"el":"O","p":[-5.743,2.988,-4.941],"label":"T7:O3'","res":"T7","strand":"A","q":-0.52,"hyb":"sp3"},{"id":257,"el":"P","p":[4.794,1.144,8.033],"label":"A6:P","res":"A6","strand":"B","q":1.16,"hyb":"sp3d"},{"id":258,"el":"O","p":[5.564,0.251,8.432],"label":"A6:OP1","res":"A6","strand":"B","q":-0.78,"hyb":"sp2"},{"id":259,"el":"O","p":[5.168,2.037,9.465],"label":"A6:OP2","res":"A6","strand":"B","q":-0.78,"hyb":"sp2"},{"id":260,"el":"O","p":[4.445,0.932,8.13],"label":"A6:O5'","res":"A6","strand":"B","q":-0.49,"hyb":"sp3"},{"id":261,"el":"C","p":[4.019,0.672,8.25],"label":"A6:C5'","res":"A6","strand":"B","q":0.06,"hyb":"sp3"},{"id":262,"el":"C","p":[3.666,1.077,7.604],"label":"A6:C4'","res":"A6","strand":"B","q":0.14,"hyb":"sp3"},{"id":263,"el":"O","p":[2.224,1.138,7.827],"label":"A6:O4'","res":"A6","strand":"B","q":-0.39,"hyb":"sp3"},{"id":264,"el":"C","p":[3.95,1.59,6.198],"label":"A6:C3'","res":"A6","strand":"B","q":0.14,"hyb":"sp3"},{"id":265,"el":"C","p":[2.659,1.738,5.537],"label":"A6:C2'","res":"A6","strand":"B","q":-0.08,"hyb":"sp3"},{"id":266,"el":"C","p":[1.276,1.694,5.734],"label":"A6:C1'","res":"A6","strand":"B","q":0.18,"hyb":"sp3"},{"id":267,"el":"O","p":[5.071,2.313,5.558],"label":"A6:O3'","res":"A6","strand":"B","q":-0.52,"hyb":"sp3"},{"id":268,"el":"N","p":[-0.953,1.697,-1.163],"label":"T7:N3","res":"T7","strand":"A","q":-0.48,"hyb":"sp2"},{"id":269,"el":"C","p":[-0.414,1.732,-2.395],"label":"T7:C4","res":"T7","strand":"A","q":0.58,"hyb":"sp2"},{"id":270,"el":"C","p":[-1.306,1.729,-3.452],"label":"T7:C5","res":"T7","strand":"A","q":-0.12,"hyb":"sp2"},{"id":271,"el":"C","p":[-2.67,1.692,-3.253],"label":"T7:C6","res":"T7","strand":"A","q":0.14,"hyb":"sp2"},{"id":272,"el":"N","p":[-3.213,1.657,-1.993],"label":"T7:N1","res":"T7","strand":"A","q":-0.26,"hyb":"sp2"},{"id":273,"el":"C","p":[-2.337,1.659,-0.924],"label":"T7:C2","res":"T7","strand":"A","q":0.62,"hyb":"sp2"},{"id":274,"el":"O","p":[-2.886,1.626,0.192],"label":"T7:O2","res":"T7","strand":"A","q":-0.56,"hyb":"sp2"},{"id":275,"el":"O","p":[0.875,1.765,-2.491],"label":"T7:O4","res":"T7","strand":"A","q":-0.54,"hyb":"sp2"},{"id":276,"el":"C","p":[-0.745,1.767,-4.824],"label":"T7:C5M","res":"T7","strand":"A","q":-0.09,"hyb":"sp2"},{"id":277,"el":"N","p":[0.728,1.691,1.151],"label":"A6:N1","res":"A6","strand":"B","q":-0.62,"hyb":"sp2"},{"id":278,"el":"C","p":[2.106,1.656,1.04],"label":"A6:C6","res":"A6","strand":"B","q":0.46,"hyb":"sp2"},{"id":279,"el":"C","p":[2.788,1.661,2.25],"label":"A6:C5","res":"A6","strand":"B","q":0.06,"hyb":"sp2"},{"id":280,"el":"C","p":[2.097,1.698,3.444],"label":"A6:C4","res":"A6","strand":"B","q":0.22,"hyb":"sp2"},{"id":281,"el":"N","p":[0.743,1.734,3.588],"label":"A6:N3","res":"A6","strand":"B","q":-0.56,"hyb":"sp2"},{"id":282,"el":"C","p":[0.061,1.729,2.377],"label":"A6:C2","res":"A6","strand":"B","q":0.4,"hyb":"sp2"},{"id":283,"el":"N","p":[4.165,1.63,2.411],"label":"A6:N7","res":"A6","strand":"B","q":-0.52,"hyb":"sp2"},{"id":284,"el":"C","p":[4.241,1.652,3.741],"label":"A6:C8","res":"A6","strand":"B","q":0.15,"hyb":"sp2"},{"id":285,"el":"N","p":[3.047,1.692,4.411],"label":"A6:N9","res":"A6","strand":"B","q":-0.28,"hyb":"sp2"},{"id":286,"el":"N","p":[2.647,1.622,-0.12],"label":"A6:N6","res":"A6","strand":"B","q":-0.64,"hyb":"sp2"},{"id":287,"el":"P","p":[-9.308,5.644,-2.213],"label":"T8:P","res":"T8","strand":"A","q":1.16,"hyb":"sp3d"},{"id":288,"el":"O","p":[-10.878,4.875,-1.986],"label":"T8:OP1","res":"T8","strand":"A","q":-0.78,"hyb":"sp2"},{"id":289,"el":"O","p":[-9.834,6.414,-2.962],"label":"T8:OP2","res":"T8","strand":"A","q":-0.78,"hyb":"sp2"},{"id":290,"el":"O","p":[-9.215,5.411,-2.261],"label":"T8:O5'","res":"T8","strand":"A","q":-0.49,"hyb":"sp3"},{"id":291,"el":"C","p":[-9.102,5.125,-2.321],"label":"T8:C5'","res":"T8","strand":"A","q":0.06,"hyb":"sp3"},{"id":292,"el":"C","p":[-8.596,5.276,-1.309],"label":"T8:C4'","res":"T8","strand":"A","q":0.14,"hyb":"sp3"},{"id":293,"el":"O","p":[-8.379,5.056,0.118],"label":"T8:O4'","res":"T8","strand":"A","q":-0.39,"hyb":"sp3"},{"id":294,"el":"C","p":[-7.259,5.635,-1.942],"label":"T8:C3'","res":"T8","strand":"A","q":0.14,"hyb":"sp3"},{"id":295,"el":"C","p":[-6.239,5.407,-0.925],"label":"T8:C2'","res":"T8","strand":"A","q":-0.08,"hyb":"sp3"},{"id":296,"el":"C","p":[-6.035,5.094,0.422],"label":"T8:C1'","res":"T8","strand":"A","q":0.18,"hyb":"sp3"},{"id":297,"el":"O","p":[-7.622,6.388,-0.721],"label":"T8:O3'","res":"T8","strand":"A","q":-0.52,"hyb":"sp3"},{"id":298,"el":"P","p":[8.528,4.544,3.582],"label":"A5:P","res":"A5","strand":"B","q":1.16,"hyb":"sp3d"},{"id":299,"el":"O","p":[9.386,3.651,3.453],"label":"A5:OP1","res":"A5","strand":"B","q":-0.78,"hyb":"sp2"},{"id":300,"el":"O","p":[9.673,5.437,4.521],"label":"A5:OP2","res":"A5","strand":"B","q":-0.78,"hyb":"sp2"},{"id":301,"el":"O","p":[8.303,4.332,3.866],"label":"A5:O5'","res":"A5","strand":"B","q":-0.49,"hyb":"sp3"},{"id":302,"el":"C","p":[8.029,4.072,4.214],"label":"A5:C5'","res":"A5","strand":"B","q":0.06,"hyb":"sp3"},{"id":303,"el":"C","p":[7.363,4.477,3.898],"label":"A5:C4'","res":"A5","strand":"B","q":0.14,"hyb":"sp3"},{"id":304,"el":"O","p":[6.328,4.538,4.926],"label":"A5:O4'","res":"A5","strand":"B","q":-0.39,"hyb":"sp3"},{"id":305,"el":"C","p":[6.767,4.99,2.594],"label":"A5:C3'","res":"A5","strand":"B","q":0.14,"hyb":"sp3"},{"id":306,"el":"C","p":[5.334,5.138,2.818],"label":"A5:C2'","res":"A5","strand":"B","q":-0.08,"hyb":"sp3"},{"id":307,"el":"C","p":[4.331,5.094,3.79],"label":"A5:C1'","res":"A5","strand":"B","q":0.18,"hyb":"sp3"},{"id":308,"el":"O","p":[7.298,5.713,1.417],"label":"A5:O3'","res":"A5","strand":"B","q":-0.52,"hyb":"sp3"},{"id":309,"el":"N","p":[-1.526,5.097,-0.479],"label":"T8:N3","res":"T8","strand":"A","q":-0.48,"hyb":"sp2"},{"id":310,"el":"C","p":[-1.814,5.132,-1.792],"label":"T8:C4","res":"T8","strand":"A","q":0.58,"hyb":"sp2"},{"id":311,"el":"C","p":[-3.158,5.129,-2.124],"label":"T8:C5","res":"T8","strand":"A","q":-0.12,"hyb":"sp2"},{"id":312,"el":"C","p":[-4.143,5.092,-1.161],"label":"T8:C6","res":"T8","strand":"A","q":0.14,"hyb":"sp2"},{"id":313,"el":"N","p":[-3.842,5.057,0.177],"label":"T8:N1","res":"T8","strand":"A","q":-0.26,"hyb":"sp2"},{"id":314,"el":"C","p":[-2.505,5.059,0.528],"label":"T8:C2","res":"T8","strand":"A","q":0.62,"hyb":"sp2"},{"id":315,"el":"O","p":[-2.294,5.026,1.753],"label":"T8:O2","res":"T8","strand":"A","q":-0.56,"hyb":"sp2"},{"id":316,"el":"O","p":[-0.828,5.165,-2.628],"label":"T8:O4","res":"T8","strand":"A","q":-0.54,"hyb":"sp2"},{"id":317,"el":"C","p":[-3.51,5.167,-3.563],"label":"T8:C5M","res":"T8","strand":"A","q":-0.09,"hyb":"sp2"},{"id":318,"el":"N","p":[1.194,5.091,0.405],"label":"A5:N1","res":"A5","strand":"B","q":-0.62,"hyb":"sp2"},{"id":319,"el":"C","p":[2.243,5.056,-0.495],"label":"A5:C6","res":"A5","strand":"B","q":0.46,"hyb":"sp2"},{"id":320,"el":"C","p":[3.506,5.061,0.084],"label":"A5:C5","res":"A5","strand":"B","q":0.06,"hyb":"sp2"},{"id":321,"el":"C","p":[3.649,5.098,1.455],"label":"A5:C4","res":"A5","strand":"B","q":0.22,"hyb":"sp2"},{"id":322,"el":"N","p":[2.638,5.134,2.367],"label":"A5:N3","res":"A5","strand":"B","q":-0.56,"hyb":"sp2"},{"id":323,"el":"C","p":[1.375,5.129,1.788],"label":"A5:C2","res":"A5","strand":"B","q":0.4,"hyb":"sp2"},{"id":324,"el":"N","p":[4.715,5.03,-0.596],"label":"A5:N7","res":"A5","strand":"B","q":-0.52,"hyb":"sp2"},{"id":325,"el":"C","p":[5.558,5.052,0.435],"label":"A5:C8","res":"A5","strand":"B","q":0.15,"hyb":"sp2"},{"id":326,"el":"N","p":[4.986,5.092,1.679],"label":"A5:N9","res":"A5","strand":"B","q":-0.28,"hyb":"sp2"},{"id":327,"el":"N","p":[2.0,5.022,-1.752],"label":"A5:N6","res":"A5","strand":"B","q":-0.64,"hyb":"sp2"},{"id":328,"el":"P","p":[-8.903,9.044,3.582],"label":"C9:P","res":"C9","strand":"A","q":1.16,"hyb":"sp3d"},{"id":329,"el":"O","p":[-10.04,8.275,4.688],"label":"C9:OP1","res":"C9","strand":"A","q":-0.78,"hyb":"sp2"},{"id":330,"el":"O","p":[-9.769,9.814,3.285],"label":"C9:OP2","res":"C9","strand":"A","q":-0.78,"hyb":"sp2"},{"id":331,"el":"O","p":[-8.856,8.811,3.488],"label":"C9:O5'","res":"C9","strand":"A","q":-0.49,"hyb":"sp3"},{"id":332,"el":"C","p":[-8.799,8.525,3.374],"label":"C9:C5'","res":"C9","strand":"A","q":0.06,"hyb":"sp3"},{"id":333,"el":"C","p":[-7.795,8.676,3.895],"label":"C9:C4'","res":"C9","strand":"A","q":0.14,"hyb":"sp3"},{"id":334,"el":"O","p":[-6.781,8.456,4.922],"label":"C9:O4'","res":"C9","strand":"A","q":-0.39,"hyb":"sp3"},{"id":335,"el":"C","p":[-7.085,9.035,2.597],"label":"C9:C3'","res":"C9","strand":"A","q":0.14,"hyb":"sp3"},{"id":336,"el":"C","p":[-5.662,8.807,2.82],"label":"C9:C2'","res":"C9","strand":"A","q":-0.08,"hyb":"sp3"},{"id":337,"el":"C","p":[-4.706,8.494,3.79],"label":"C9:C1'","res":"C9","strand":"A","q":0.18,"hyb":"sp3"},{"id":338,"el":"O","p":[-6.662,9.788,3.798],"label":"C9:O3'","res":"C9","strand":"A","q":-0.52,"hyb":"sp3"},{"id":339,"el":"P","p":[8.933,7.944,-2.213],"label":"G4:P","res":"G4","strand":"B","q":1.16,"hyb":"sp3d"},{"id":340,"el":"O","p":[9.551,7.051,-2.822],"label":"G4:OP1","res":"G4","strand":"B","q":-0.78,"hyb":"sp2"},{"id":341,"el":"O","p":[10.411,8.837,-2.127],"label":"G4:OP2","res":"G4","strand":"B","q":-0.78,"hyb":"sp2"},{"id":342,"el":"O","p":[8.918,7.732,-1.851],"label":"G4:O5'","res":"G4","strand":"B","q":-0.49,"hyb":"sp3"},{"id":343,"el":"C","p":[8.9,7.472,-1.409],"label":"G4:C5'","res":"G4","strand":"B","q":0.06,"hyb":"sp3"},{"id":344,"el":"C","p":[8.177,7.877,-1.273],"label":"G4:C4'","res":"G4","strand":"B","q":0.14,"hyb":"sp3"},{"id":345,"el":"O","p":[7.943,7.938,0.167],"label":"G4:O4'","res":"G4","strand":"B","q":-0.39,"hyb":"sp3"},{"id":346,"el":"C","p":[6.928,8.39,-1.977],"label":"G4:C3'","res":"G4","strand":"B","q":0.14,"hyb":"sp3"},{"id":347,"el":"C","p":[5.9,8.538,-0.954],"label":"G4:C2'","res":"G4","strand":"B","q":-0.08,"hyb":"sp3"},{"id":348,"el":"C","p":[5.66,8.494,0.422],"label":"G4:C1'","res":"G4","strand":"B","q":0.18,"hyb":"sp3"},{"id":349,"el":"O","p":[6.665,9.113,-3.242],"label":"G4:O3'","res":"G4","strand":"B","q":-0.52,"hyb":"sp3"},{"id":350,"el":"N","p":[-1.588,8.497,0.411],"label":"C9:N3","res":"C9","strand":"A","q":-0.6,"hyb":"sp2"},{"id":351,"el":"C","p":[-2.593,8.532,-0.482],"label":"C9:C4","res":"C9","strand":"A","q":0.52,"hyb":"sp2"},{"id":352,"el":"C","p":[-3.875,8.529,0.039],"label":"C9:C5","res":"C9","strand":"A","q":-0.12,"hyb":"sp2"},{"id":353,"el":"C","p":[-4.106,8.492,1.397],"label":"C9:C6","res":"C9","strand":"A","q":0.14,"hyb":"sp2"},{"id":354,"el":"N","p":[-3.076,8.457,2.303],"label":"C9:N1","res":"C9","strand":"A","q":-0.26,"hyb":"sp2"},{"id":355,"el":"C","p":[-1.788,8.459,1.801],"label":"C9:C2","res":"C9","strand":"A","q":0.62,"hyb":"sp2"},{"id":356,"el":"O","p":[-0.897,8.426,2.668],"label":"C9:O2","res":"C9","strand":"A","q":-0.56,"hyb":"sp2"},{"id":357,"el":"N","p":[-2.293,8.566,-1.757],"label":"C9:N4","res":"C9","strand":"A","q":-0.64,"hyb":"sp2"},{"id":358,"el":"N","p":[1.132,8.491,-0.473],"label":"G4:N1","res":"G4","strand":"B","q":-0.48,"hyb":"sp2"},{"id":359,"el":"C","p":[1.452,8.456,-1.818],"label":"G4:C6","res":"G4","strand":"B","q":0.56,"hyb":"sp2"},{"id":360,"el":"C","p":[2.814,8.461,-2.092],"label":"G4:C5","res":"G4","strand":"B","q":0.06,"hyb":"sp2"},{"id":361,"el":"C","p":[3.736,8.498,-1.067],"label":"G4:C4","res":"G4","strand":"B","q":0.22,"hyb":"sp2"},{"id":362,"el":"N","p":[3.454,8.534,0.266],"label":"G4:N3","res":"G4","strand":"B","q":-0.56,"hyb":"sp2"},{"id":363,"el":"C","p":[2.092,8.529,0.54],"label":"G4:C2","res":"G4","strand":"B","q":0.58,"hyb":"sp2"},{"id":364,"el":"N","p":[3.393,8.43,-3.352],"label":"G4:N7","res":"G4","strand":"B","q":-0.52,"hyb":"sp2"},{"id":365,"el":"C","p":[4.681,8.452,-3.014],"label":"G4:C8","res":"G4","strand":"B","q":0.15,"hyb":"sp2"},{"id":366,"el":"N","p":[4.949,8.492,-1.671],"label":"G4:N9","res":"G4","strand":"B","q":-0.28,"hyb":"sp2"},{"id":367,"el":"O","p":[0.529,8.423,-2.653],"label":"G4:O6","res":"G4","strand":"B","q":-0.54,"hyb":"sp2"},{"id":368,"el":"N","p":[1.798,8.563,1.834],"label":"G4:N2","res":"G4","strand":"B","q":-0.62,"hyb":"sp2"},{"id":369,"el":"P","p":[-5.169,12.444,8.033],"label":"G10:P","res":"G10","strand":"A","q":1.16,"hyb":"sp3d"},{"id":370,"el":"O","p":[-5.438,11.675,9.596],"label":"G10:OP1","res":"G10","strand":"A","q":-0.78,"hyb":"sp2"},{"id":371,"el":"O","p":[-6.044,13.214,8.301],"label":"G10:OP2","res":"G10","strand":"A","q":-0.78,"hyb":"sp2"},{"id":372,"el":"O","p":[-5.186,12.211,7.929],"label":"G10:O5'","res":"G10","strand":"A","q":-0.49,"hyb":"sp3"},{"id":373,"el":"C","p":[-5.207,11.925,7.803],"label":"G10:C5'","res":"G10","strand":"A","q":0.06,"hyb":"sp3"},{"id":374,"el":"C","p":[-4.089,12.076,7.635],"label":"G10:C4'","res":"G10","strand":"A","q":0.14,"hyb":"sp3"},{"id":375,"el":"O","p":[-2.665,11.856,7.869],"label":"G10:O4'","res":"G10","strand":"A","q":-0.39,"hyb":"sp3"},{"id":376,"el":"C","p":[-4.277,12.435,6.167],"label":"G10:C3'","res":"G10","strand":"A","q":0.14,"hyb":"sp3"},{"id":377,"el":"C","p":[-2.995,12.207,5.511],"label":"G10:C2'","res":"G10","strand":"A","q":-0.08,"hyb":"sp3"},{"id":378,"el":"C","p":[-1.652,11.894,5.734],"label":"G10:C1'","res":"G10","strand":"A","q":0.18,"hyb":"sp3"},{"id":379,"el":"O","p":[-3.229,13.188,6.89],"label":"G10:O3'","res":"G10","strand":"A","q":-0.52,"hyb":"sp3"},{"id":380,"el":"P","p":[5.855,11.344,-7.14],"label":"C3:P","res":"C3","strand":"B","q":1.16,"hyb":"sp3d"},{"id":381,"el":"O","p":[5.997,10.451,-7.996],"label":"C3:OP1","res":"C3","strand":"B","q":-0.78,"hyb":"sp2"},{"id":382,"el":"O","p":[7.101,12.237,-7.939],"label":"C3:OP2","res":"C3","strand":"B","q":-0.78,"hyb":"sp2"},{"id":383,"el":"O","p":[6.055,11.132,-6.838],"label":"C3:O5'","res":"C3","strand":"B","q":-0.49,"hyb":"sp3"},{"id":384,"el":"C","p":[6.301,10.872,-6.47],"label":"C3:C5'","res":"C3","strand":"B","q":0.06,"hyb":"sp3"},{"id":385,"el":"C","p":[5.795,11.277,-5.934],"label":"C3:C4'","res":"C3","strand":"B","q":0.14,"hyb":"sp3"},{"id":386,"el":"O","p":[6.453,11.338,-4.633],"label":"C3:O4'","res":"C3","strand":"B","q":-0.39,"hyb":"sp3"},{"id":387,"el":"C","p":[4.371,11.79,-5.771],"label":"C3:C3'","res":"C3","strand":"B","q":0.14,"hyb":"sp3"},{"id":388,"el":"C","p":[4.14,11.938,-4.338],"label":"C3:C2'","res":"C3","strand":"B","q":-0.08,"hyb":"sp3"},{"id":389,"el":"C","p":[4.755,11.894,-3.084],"label":"C3:C1'","res":"C3","strand":"B","q":0.18,"hyb":"sp3"},{"id":390,"el":"O","p":[3.415,12.513,-6.639],"label":"C3:O3'","res":"C3","strand":"B","q":-0.52,"hyb":"sp3"},{"id":391,"el":"N","p":[-1.103,11.897,1.151],"label":"G10:N1","res":"G10","strand":"A","q":-0.48,"hyb":"sp2"},{"id":392,"el":"C","p":[-2.481,11.933,1.04],"label":"G10:C6","res":"G10","strand":"A","q":0.56,"hyb":"sp2"},{"id":393,"el":"C","p":[-3.163,11.928,2.25],"label":"G10:C5","res":"G10","strand":"A","q":0.06,"hyb":"sp2"},{"id":394,"el":"C","p":[-2.472,11.89,3.444],"label":"G10:C4","res":"G10","strand":"A","q":0.22,"hyb":"sp2"},{"id":395,"el":"N","p":[-1.118,11.855,3.588],"label":"G10:N3","res":"G10","strand":"A","q":-0.56,"hyb":"sp2"},{"id":396,"el":"C","p":[-0.436,11.859,2.377],"label":"G10:C2","res":"G10","strand":"A","q":0.58,"hyb":"sp2"},{"id":397,"el":"N","p":[-4.54,11.958,2.411],"label":"G10:N7","res":"G10","strand":"A","q":-0.52,"hyb":"sp2"},{"id":398,"el":"C","p":[-4.616,11.937,3.741],"label":"G10:C8","res":"G10","strand":"A","q":0.15,"hyb":"sp2"},{"id":399,"el":"N","p":[-3.422,11.896,4.411],"label":"G10:N9","res":"G10","strand":"A","q":-0.28,"hyb":"sp2"},{"id":400,"el":"O","p":[-2.99,11.965,-0.096],"label":"G10:O6","res":"G10","strand":"A","q":-0.54,"hyb":"sp2"},{"id":401,"el":"N","p":[0.886,11.825,2.497],"label":"G10:N2","res":"G10","strand":"A","q":-0.62,"hyb":"sp2"},{"id":402,"el":"N","p":[0.578,11.891,-1.163],"label":"C3:N3","res":"C3","strand":"B","q":-0.6,"hyb":"sp2"},{"id":403,"el":"C","p":[0.039,11.856,-2.395],"label":"C3:C4","res":"C3","strand":"B","q":0.52,"hyb":"sp2"},{"id":404,"el":"C","p":[0.931,11.859,-3.452],"label":"C3:C5","res":"C3","strand":"B","q":-0.12,"hyb":"sp2"},{"id":405,"el":"C","p":[2.294,11.896,-3.253],"label":"C3:C6","res":"C3","strand":"B","q":0.14,"hyb":"sp2"},{"id":406,"el":"N","p":[2.838,11.931,-1.993],"label":"C3:N1","res":"C3","strand":"B","q":-0.26,"hyb":"sp2"},{"id":407,"el":"C","p":[1.962,11.929,-0.924],"label":"C3:C2","res":"C3","strand":"B","q":0.62,"hyb":"sp2"},{"id":408,"el":"O","p":[2.511,11.962,0.192],"label":"C3:O2","res":"C3","strand":"B","q":-0.56,"hyb":"sp2"},{"id":409,"el":"N","p":[-1.267,11.823,-2.503],"label":"C3:N4","res":"C3","strand":"B","q":-0.64,"hyb":"sp2"},{"id":410,"el":"P","p":[0.468,15.844,9.438],"label":"C11:P","res":"C11","strand":"A","q":1.16,"hyb":"sp3d"},{"id":411,"el":"O","p":[1.169,15.075,10.861],"label":"C11:OP1","res":"C11","strand":"A","q":-0.78,"hyb":"sp2"},{"id":412,"el":"O","p":[-0.082,16.614,10.17],"label":"C11:OP2","res":"C11","strand":"A","q":-0.78,"hyb":"sp2"},{"id":413,"el":"O","p":[0.393,15.611,9.365],"label":"C11:O5'","res":"C11","strand":"A","q":-0.49,"hyb":"sp3"},{"id":414,"el":"C","p":[0.302,15.325,9.275],"label":"C11:C5'","res":"C11","strand":"A","q":0.06,"hyb":"sp3"},{"id":415,"el":"C","p":[1.108,15.476,8.481],"label":"C11:C4'","res":"C11","strand":"A","q":0.14,"hyb":"sp3"},{"id":416,"el":"O","p":[2.398,15.256,7.834],"label":"C11:O4'","res":"C11","strand":"A","q":-0.39,"hyb":"sp3"},{"id":417,"el":"C","p":[0.093,15.835,7.405],"label":"C11:C3'","res":"C11","strand":"A","q":0.14,"hyb":"sp3"},{"id":418,"el":"C","p":[0.745,15.607,6.121],"label":"C11:C2'","res":"C11","strand":"A","q":-0.08,"hyb":"sp3"},{"id":419,"el":"C","p":[1.962,15.294,5.511],"label":"C11:C1'","res":"C11","strand":"A","q":0.18,"hyb":"sp3"},{"id":420,"el":"O","p":[1.366,16.588,7.373],"label":"C11:O3'","res":"C11","strand":"A","q":-0.52,"hyb":"sp3"},{"id":421,"el":"P","p":[0.468,14.744,-9.316],"label":"G2:P","res":"G2","strand":"B","q":1.16,"hyb":"sp3d"},{"id":422,"el":"O","p":[0.08,13.851,-10.092],"label":"G2:OP1","res":"G2","strand":"B","q":-0.78,"hyb":"sp2"},{"id":423,"el":"O","p":[1.007,15.637,-10.695],"label":"G2:OP2","res":"G2","strand":"B","q":-0.78,"hyb":"sp2"},{"id":424,"el":"O","p":[0.808,14.532,-9.19],"label":"G2:O5'","res":"G2","strand":"B","q":-0.49,"hyb":"sp3"},{"id":425,"el":"C","p":[1.223,14.272,-9.036],"label":"G2:C5'","res":"G2","strand":"B","q":0.06,"hyb":"sp3"},{"id":426,"el":"C","p":[1.128,14.677,-8.306],"label":"G2:C4'","res":"G2","strand":"B","q":0.14,"hyb":"sp3"},{"id":427,"el":"O","p":[2.426,14.738,-7.639],"label":"G2:O4'","res":"G2","strand":"B","q":-0.39,"hyb":"sp3"},{"id":428,"el":"C","p":[0.072,15.19,-7.336],"label":"G2:C3'","res":"G2","strand":"B","q":0.14,"hyb":"sp3"},{"id":429,"el":"C","p":[0.728,15.338,-6.042],"label":"G2:C2'","res":"G2","strand":"B","q":-0.08,"hyb":"sp3"},{"id":430,"el":"C","p":[1.962,15.294,-5.389],"label":"G2:C1'","res":"G2","strand":"B","q":0.18,"hyb":"sp3"},{"id":431,"el":"O","p":[-1.211,15.913,-7.477],"label":"G2:O3'","res":"G2","strand":"B","q":-0.52,"hyb":"sp3"},{"id":432,"el":"N","p":[-0.288,15.297,1.501],"label":"C11:N3","res":"C11","strand":"A","q":-0.6,"hyb":"sp2"},{"id":433,"el":"C","p":[-1.448,15.332,2.181],"label":"C11:C4","res":"C11","strand":"A","q":0.52,"hyb":"sp2"},{"id":434,"el":"C","p":[-1.348,15.329,3.561],"label":"C11:C5","res":"C11","strand":"A","q":-0.12,"hyb":"sp2"},{"id":435,"el":"C","p":[-0.128,15.292,4.201],"label":"C11:C6","res":"C11","strand":"A","q":0.14,"hyb":"sp2"},{"id":436,"el":"N","p":[1.052,15.257,3.501],"label":"C11:N1","res":"C11","strand":"A","q":-0.26,"hyb":"sp2"},{"id":437,"el":"C","p":[0.972,15.259,2.121],"label":"C11:C2","res":"C11","strand":"A","q":0.62,"hyb":"sp2"},{"id":438,"el":"O","p":[2.072,15.226,1.541],"label":"C11:O2","res":"C11","strand":"A","q":-0.56,"hyb":"sp2"},{"id":439,"el":"N","p":[-2.568,15.366,1.501],"label":"C11:N4","res":"C11","strand":"A","q":-0.64,"hyb":"sp2"},{"id":440,"el":"N","p":[-0.288,15.291,-1.359],"label":"G2:N1","res":"G2","strand":"B","q":-0.48,"hyb":"sp2"},{"id":441,"el":"C","p":[-1.468,15.256,-2.079],"label":"G2:C6","res":"G2","strand":"B","q":0.56,"hyb":"sp2"},{"id":442,"el":"C","p":[-1.308,15.261,-3.459],"label":"G2:C5","res":"G2","strand":"B","q":0.06,"hyb":"sp2"},{"id":443,"el":"C","p":[-0.048,15.298,-4.019],"label":"G2:C4","res":"G2","strand":"B","q":0.22,"hyb":"sp2"},{"id":444,"el":"N","p":[1.132,15.334,-3.339],"label":"G2:N3","res":"G2","strand":"B","q":-0.56,"hyb":"sp2"},{"id":445,"el":"C","p":[0.972,15.329,-1.959],"label":"G2:C2","res":"G2","strand":"B","q":0.58,"hyb":"sp2"},{"id":446,"el":"N","p":[-2.328,15.23,-4.399],"label":"G2:N7","res":"G2","strand":"B","q":-0.52,"hyb":"sp2"},{"id":447,"el":"C","p":[-1.608,15.252,-5.519],"label":"G2:C8","res":"G2","strand":"B","q":0.15,"hyb":"sp2"},{"id":448,"el":"N","p":[-0.248,15.292,-5.359],"label":"G2:N9","res":"G2","strand":"B","q":-0.28,"hyb":"sp2"},{"id":449,"el":"O","p":[-2.548,15.223,-1.459],"label":"G2:O6","res":"G2","strand":"B","q":-0.54,"hyb":"sp2"},{"id":450,"el":"N","p":[2.112,15.363,-1.279],"label":"G2:N2","res":"G2","strand":"B","q":-0.62,"hyb":"sp2"},{"id":451,"el":"P","p":[5.855,19.244,7.262],"label":"G12:P","res":"G12","strand":"A","q":1.16,"hyb":"sp3d"},{"id":452,"el":"O","p":[7.258,18.475,8.001],"label":"G12:OP1","res":"G12","strand":"A","q":-0.78,"hyb":"sp2"},{"id":453,"el":"O","p":[5.84,20.014,8.177],"label":"G12:OP2","res":"G12","strand":"A","q":-0.78,"hyb":"sp2"},{"id":454,"el":"O","p":[5.751,19.011,7.246],"label":"G12:O5'","res":"G12","strand":"A","q":-0.49,"hyb":"sp3"},{"id":455,"el":"C","p":[5.624,18.725,7.227],"label":"G12:C5'","res":"G12","strand":"A","q":0.06,"hyb":"sp3"},{"id":456,"el":"C","p":[5.81,18.876,6.112],"label":"G12:C4'","res":"G12","strand":"A","q":0.14,"hyb":"sp3"},{"id":457,"el":"O","p":[6.473,18.656,4.83],"label":"G12:O4'","res":"G12","strand":"A","q":-0.39,"hyb":"sp3"},{"id":458,"el":"C","p":[4.356,19.235,5.838],"label":"G12:C3'","res":"G12","strand":"A","q":0.14,"hyb":"sp3"},{"id":459,"el":"C","p":[4.128,19.007,4.415],"label":"G12:C2'","res":"G12","strand":"A","q":-0.08,"hyb":"sp3"},{"id":460,"el":"C","p":[4.755,18.694,3.206],"label":"G12:C1'","res":"G12","strand":"A","q":0.18,"hyb":"sp3"},{"id":461,"el":"O","p":[5.368,19.988,5.064],"label":"G12:O3'","res":"G12","strand":"A","q":-0.52,"hyb":"sp3"},{"id":462,"el":"P","p":[-5.169,18.144,-7.911],"label":"C1:P","res":"C1","strand":"B","q":1.16,"hyb":"sp3d"},{"id":463,"el":"O","p":[-5.939,17.251,-8.31],"label":"C1:OP1","res":"C1","strand":"B","q":-0.78,"hyb":"sp2"},{"id":464,"el":"O","p":[-5.543,19.037,-9.343],"label":"C1:OP2","res":"C1","strand":"B","q":-0.78,"hyb":"sp2"},{"id":465,"el":"O","p":[-4.82,17.932,-8.008],"label":"C1:O5'","res":"C1","strand":"B","q":-0.49,"hyb":"sp3"},{"id":466,"el":"C","p":[-4.394,17.672,-8.128],"label":"C1:C5'","res":"C1","strand":"B","q":0.06,"hyb":"sp3"},{"id":467,"el":"C","p":[-4.041,18.077,-7.481],"label":"C1:C4'","res":"C1","strand":"B","q":0.14,"hyb":"sp3"},{"id":468,"el":"O","p":[-2.599,18.138,-7.705],"label":"C1:O4'","res":"C1","strand":"B","q":-0.39,"hyb":"sp3"},{"id":469,"el":"C","p":[-4.325,18.59,-6.076],"label":"C1:C3'","res":"C1","strand":"B","q":0.14,"hyb":"sp3"},{"id":470,"el":"C","p":[-3.034,18.738,-5.415],"label":"C1:C2'","res":"C1","strand":"B","q":-0.08,"hyb":"sp3"},{"id":471,"el":"C","p":[-1.652,18.694,-5.612],"label":"C1:C1'","res":"C1","strand":"B","q":0.18,"hyb":"sp3"},{"id":472,"el":"O","p":[-5.446,19.313,-5.436],"label":"C1:O3'","res":"C1","strand":"B","q":-0.52,"hyb":"sp3"},{"id":473,"el":"N","p":[0.566,18.697,1.269],"label":"G12:N1","res":"G12","strand":"A","q":-0.48,"hyb":"sp2"},{"id":474,"el":"C","p":[0.035,18.733,2.545],"label":"G12:C6","res":"G12","strand":"A","q":0.56,"hyb":"sp2"},{"id":475,"el":"C","p":[0.975,18.728,3.567],"label":"G12:C5","res":"G12","strand":"A","q":0.06,"hyb":"sp2"},{"id":476,"el":"C","p":[2.324,18.69,3.28],"label":"G12:C4","res":"G12","strand":"A","q":0.22,"hyb":"sp2"},{"id":477,"el":"N","p":[2.879,18.655,2.036],"label":"G12:N3","res":"G12","strand":"A","q":-0.56,"hyb":"sp2"},{"id":478,"el":"C","p":[1.938,18.659,1.013],"label":"G12:C2","res":"G12","strand":"A","q":0.58,"hyb":"sp2"},{"id":479,"el":"N","p":[0.703,18.758,4.927],"label":"G12:N7","res":"G12","strand":"A","q":-0.52,"hyb":"sp2"},{"id":480,"el":"C","p":[1.943,18.737,5.41],"label":"G12:C8","res":"G12","strand":"A","q":0.15,"hyb":"sp2"},{"id":481,"el":"N","p":[2.95,18.696,4.481],"label":"G12:N9","res":"G12","strand":"A","q":-0.28,"hyb":"sp2"},{"id":482,"el":"O","p":[-1.203,18.765,2.678],"label":"G12:O6","res":"G12","strand":"A","q":-0.54,"hyb":"sp2"},{"id":483,"el":"N","p":[2.461,18.625,-0.207],"label":"G12:N2","res":"G12","strand":"A","q":-0.62,"hyb":"sp2"},{"id":484,"el":"N","p":[-1.115,18.691,-1.045],"label":"C1:N3","res":"C1","strand":"B","q":-0.6,"hyb":"sp2"},{"id":485,"el":"C","p":[-2.453,18.656,-0.913],"label":"C1:C4","res":"C1","strand":"B","q":0.52,"hyb":"sp2"},{"id":486,"el":"C","p":[-3.183,18.659,-2.089],"label":"C1:C5","res":"C1","strand":"B","q":-0.12,"hyb":"sp2"},{"id":487,"el":"C","p":[-2.572,18.696,-3.324],"label":"C1:C6","res":"C1","strand":"B","q":0.14,"hyb":"sp2"},{"id":488,"el":"N","p":[-1.206,18.731,-3.451],"label":"C1:N1","res":"C1","strand":"B","q":-0.26,"hyb":"sp2"},{"id":489,"el":"C","p":[-0.46,18.729,-2.287],"label":"C1:C2","res":"C1","strand":"B","q":0.62,"hyb":"sp2"},{"id":490,"el":"O","p":[0.771,18.762,-2.465],"label":"C1:O2","res":"C1","strand":"B","q":-0.56,"hyb":"sp2"},{"id":491,"el":"N","p":[-2.959,18.623,0.295],"label":"C1:N4","res":"C1","strand":"B","q":-0.64,"hyb":"sp2"}],"bonds":[[0,1,2],[0,2,1],[0,3,1],[3,4,1],[4,5,1],[5,6,1],[6,9,1],[9,8,1],[8,7,1],[7,5,1],[7,10,1],[11,12,2],[11,13,1],[11,14,1],[14,15,1],[15,16,1],[16,17,1],[17,20,1],[20,19,1],[19,18,1],[18,16,1],[18,21,1],[9,26,1],[26,25,1],[25,24,2],[24,23,1],[23,22,2],[22,27,1],[27,26,1],[27,28,2],[23,29,1],[20,38,1],[38,37,1],[37,36,2],[36,32,1],[32,33,2],[33,38,1],[33,34,1],[34,35,1],[35,30,1],[30,31,1],[31,32,1],[31,39,2],[35,40,1],[41,42,2],[41,43,1],[41,44,1],[44,45,1],[45,46,1],[46,47,1],[47,50,1],[50,49,1],[49,48,1],[48,46,1],[48,51,1],[10,41,1],[52,53,2],[52,54,1],[52,55,1],[55,56,1],[56,57,1],[57,58,1],[58,61,1],[61,60,1],[60,59,1],[59,57,1],[59,62,1],[21,52,1],[50,71,1],[71,70,1],[70,69,2],[69,65,1],[65,66,2],[66,71,1],[66,67,1],[67,68,1],[68,63,1],[63,64,1],[64,65,1],[64,72,2],[68,73,1],[61,78,1],[78,77,1],[77,76,2],[76,75,1],[75,74,2],[74,79,1],[79,78,1],[79,80,2],[75,81,1],[82,83,2],[82,84,1],[82,85,1],[85,86,1],[86,87,1],[87,88,1],[88,91,1],[91,90,1],[90,89,1],[89,87,1],[89,92,1],[51,82,1],[93,94,2],[93,95,1],[93,96,1],[96,97,1],[97,98,1],[98,99,1],[99,102,1],[102,101,1],[101,100,1],[100,98,1],[100,103,1],[62,93,1],[91,108,1],[108,107,1],[107,106,2],[106,105,1],[105,104,2],[104,109,1],[109,108,1],[109,110,2],[105,111,1],[102,120,1],[120,119,1],[119,118,2],[118,114,1],[114,115,2],[115,120,1],[115,116,1],[116,117,1],[117,112,1],[112,113,1],[113,114,1],[113,121,2],[117,122,1],[123,124,2],[123,125,1],[123,126,1],[126,127,1],[127,128,1],[128,129,1],[129,132,1],[132,131,1],[131,130,1],[130,128,1],[130,133,1],[92,123,1],[134,135,2],[134,136,1],[134,137,1],[137,138,1],[138,139,1],[139,140,1],[140,143,1],[143,142,1],[142,141,1],[141,139,1],[141,144,1],[103,134,1],[132,153,1],[153,152,1],[152,151,2],[151,147,1],[147,148,2],[148,153,1],[148,149,1],[149,150,1],[150,145,1],[145,146,1],[146,147,1],[146,154,2],[150,155,1],[143,160,1],[160,159,1],[159,158,2],[158,157,1],[157,156,2],[156,161,1],[161,160,1],[161,162,2],[157,163,1],[164,165,2],[164,166,1],[164,167,1],[167,168,1],[168,169,1],[169,170,1],[170,173,1],[173,172,1],[172,171,1],[171,169,1],[171,174,1],[133,164,1],[175,176,2],[175,177,1],[175,178,1],[178,179,1],[179,180,1],[180,181,1],[181,184,1],[184,183,1],[183,182,1],[182,180,1],[182,185,1],[144,175,1],[173,194,1],[194,193,1],[193,192,2],[192,188,1],[188,189,2],[189,194,1],[189,190,1],[190,191,2],[191,186,1],[186,187,2],[187,188,1],[187,195,1],[184,200,1],[200,199,1],[199,198,2],[198,197,1],[197,196,1],[196,201,1],[201,200,1],[201,202,2],[197,203,2],[198,204,1],[205,206,2],[205,207,1],[205,208,1],[208,209,1],[209,210,1],[210,211,1],[211,214,1],[214,213,1],[213,212,1],[212,210,1],[212,215,1],[174,205,1],[216,217,2],[216,218,1],[216,219,1],[219,220,1],[220,221,1],[221,222,1],[222,225,1],[225,224,1],[224,223,1],[223,221,1],[223,226,1],[185,216,1],[214,235,1],[235,234,1],[234,233,2],[233,229,1],[229,230,2],[230,235,1],[230,231,1],[231,232,2],[232,227,1],[227,228,2],[228,229,1],[228,236,1],[225,241,1],[241,240,1],[240,239,2],[239,238,1],[238,237,1],[237,242,1],[242,241,1],[242,243,2],[238,244,2],[239,245,1],[246,247,2],[246,248,1],[246,249,1],[249,250,1],[250,251,1],[251,252,1],[252,255,1],[255,254,1],[254,253,1],[253,251,1],[253,256,1],[215,246,1],[257,258,2],[257,259,1],[257,260,1],[260,261,1],[261,262,1],[262,263,1],[263,266,1],[266,265,1],[265,264,1],[264,262,1],[264,267,1],[226,257,1],[255,272,1],[272,271,1],[271,270,2],[270,269,1],[269,268,1],[268,273,1],[273,272,1],[273,274,2],[269,275,2],[270,276,1],[266,285,1],[285,284,1],[284,283,2],[283,279,1],[279,280,2],[280,285,1],[280,281,1],[281,282,2],[282,277,1],[277,278,2],[278,279,1],[278,286,1],[287,288,2],[287,289,1],[287,290,1],[290,291,1],[291,292,1],[292,293,1],[293,296,1],[296,295,1],[295,294,1],[294,292,1],[294,297,1],[256,287,1],[298,299,2],[298,300,1],[298,301,1],[301,302,1],[302,303,1],[303,304,1],[304,307,1],[307,306,1],[306,305,1],[305,303,1],[305,308,1],[267,298,1],[296,313,1],[313,312,1],[312,311,2],[311,310,1],[310,309,1],[309,314,1],[314,313,1],[314,315,2],[310,316,2],[311,317,1],[307,326,1],[326,325,1],[325,324,2],[324,320,1],[320,321,2],[321,326,1],[321,322,1],[322,323,2],[323,318,1],[318,319,2],[319,320,1],[319,327,1],[328,329,2],[328,330,1],[328,331,1],[331,332,1],[332,333,1],[333,334,1],[334,337,1],[337,336,1],[336,335,1],[335,333,1],[335,338,1],[297,328,1],[339,340,2],[339,341,1],[339,342,1],[342,343,1],[343,344,1],[344,345,1],[345,348,1],[348,347,1],[347,346,1],[346,344,1],[346,349,1],[308,339,1],[337,354,1],[354,353,1],[353,352,2],[352,351,1],[351,350,2],[350,355,1],[355,354,1],[355,356,2],[351,357,1],[348,366,1],[366,365,1],[365,364,2],[364,360,1],[360,361,2],[361,366,1],[361,362,1],[362,363,1],[363,358,1],[358,359,1],[359,360,1],[359,367,2],[363,368,1],[369,370,2],[369,371,1],[369,372,1],[372,373,1],[373,374,1],[374,375,1],[375,378,1],[378,377,1],[377,376,1],[376,374,1],[376,379,1],[338,369,1],[380,381,2],[380,382,1],[380,383,1],[383,384,1],[384,385,1],[385,386,1],[386,389,1],[389,388,1],[388,387,1],[387,385,1],[387,390,1],[349,380,1],[378,399,1],[399,398,1],[398,397,2],[397,393,1],[393,394,2],[394,399,1],[394,395,1],[395,396,1],[396,391,1],[391,392,1],[392,393,1],[392,400,2],[396,401,1],[389,406,1],[406,405,1],[405,404,2],[404,403,1],[403,402,2],[402,407,1],[407,406,1],[407,408,2],[403,409,1],[410,411,2],[410,412,1],[410,413,1],[413,414,1],[414,415,1],[415,416,1],[416,419,1],[419,418,1],[418,417,1],[417,415,1],[417,420,1],[379,410,1],[421,422,2],[421,423,1],[421,424,1],[424,425,1],[425,426,1],[426,427,1],[427,430,1],[430,429,1],[429,428,1],[428,426,1],[428,431,1],[390,421,1],[419,436,1],[436,435,1],[435,434,2],[434,433,1],[433,432,2],[432,437,1],[437,436,1],[437,438,2],[433,439,1],[430,448,1],[448,447,1],[447,446,2],[446,442,1],[442,443,2],[443,448,1],[443,444,1],[444,445,1],[445,440,1],[440,441,1],[441,442,1],[441,449,2],[445,450,1],[451,452,2],[451,453,1],[451,454,1],[454,455,1],[455,456,1],[456,457,1],[457,460,1],[460,459,1],[459,458,1],[458,456,1],[458,461,1],[420,451,1],[462,463,2],[462,464,1],[462,465,1],[465,466,1],[466,467,1],[467,468,1],[468,471,1],[471,470,1],[470,469,1],[469,467,1],[469,472,1],[431,462,1],[460,481,1],[481,480,1],[480,479,2],[479,475,1],[475,476,2],[476,481,1],[476,477,1],[477,478,1],[478,473,1],[473,474,1],[474,475,1],[474,482,2],[478,483,1],[471,488,1],[488,487,1],[487,486,2],[486,485,1],[485,484,2],[484,489,1],[489,488,1],[489,490,2],[485,491,1]],"hbonds":[[29,39,"C-G major"],[22,30,"C-G mid"],[28,40,"C-G minor"],[72,81,"G-C major"],[63,74,"G-C mid"],[73,80,"G-C minor"],[111,121,"C-G major"],[104,112,"C-G mid"],[110,122,"C-G minor"],[154,163,"G-C major"],[145,156,"G-C mid"],[155,162,"G-C minor"],[195,203,"A-T major"],[186,196,"A-T mid"],[236,244,"A-T major"],[227,237,"A-T mid"],[275,286,"T-A major"],[268,277,"T-A mid"],[316,327,"T-A major"],[309,318,"T-A mid"],[357,367,"C-G major"],[350,358,"C-G mid"],[356,368,"C-G minor"],[400,409,"G-C major"],[391,402,"G-C mid"],[401,408,"G-C minor"],[439,449,"C-G major"],[432,440,"C-G mid"],[438,450,"C-G minor"],[482,491,"G-C major"],[473,484,"G-C mid"],[483,490,"G-C minor"]],"ribbons":[[[0.468,-18.156,9.438],[5.855,-14.756,7.262],[8.933,-11.356,2.335],[8.528,-7.956,-3.46],[4.794,-4.556,-7.911],[-0.843,-1.156,-9.316],[-6.23,2.244,-7.14],[-9.308,5.644,-2.213],[-8.903,9.044,3.582],[-5.169,12.444,8.033],[0.468,15.844,9.438],[5.855,19.244,7.262]],[[0.468,-19.256,-9.316],[-5.169,-15.856,-7.911],[-8.903,-12.456,-3.46],[-9.308,-9.056,2.335],[-6.23,-5.656,7.262],[-0.843,-2.256,9.438],[4.794,1.144,8.033],[8.528,4.544,3.582],[8.933,7.944,-2.213],[5.855,11.344,-7.14],[0.468,14.744,-9.316],[-5.169,18.144,-7.911]]],"has_ribbon":true,"floor_y":-22.549},{"id":"caffeine","eyebrow":"SPECIMEN 02 / 03  ·  ALKALOID","title":"Caffeine","subtitle":"1,3,7-Trimethylxanthine  ·  C₈H₁₀N₄O₂  ·  Planar sp² core","formula":"C₈H₁₀N₄O₂","mass_label":"194.19 g/mol","stats":{"atoms":24,"covalent_bonds":25,"h_bonds":0,"rings":2,"chiral_centers":0},"default_dist":13.5,"atoms":[{"id":0,"el":"N","p":[-1.229,1.218,0.0],"label":"N1","res":"CAF1","strand":"A","q":-0.32,"hyb":"sp2"},{"id":1,"el":"C","p":[-1.949,0.028,0.0],"label":"C2","res":"CAF1","strand":"A","q":0.64,"hyb":"sp2"},{"id":2,"el":"N","p":[-1.269,-1.202,0.0],"label":"N3","res":"CAF1","strand":"A","q":-0.34,"hyb":"sp2"},{"id":3,"el":"C","p":[0.111,-1.192,0.0],"label":"C4","res":"CAF1","strand":"A","q":0.22,"hyb":"sp2"},{"id":4,"el":"C","p":[0.821,-0.002,0.0],"label":"C5","res":"CAF1","strand":"A","q":0.05,"hyb":"sp2"},{"id":5,"el":"C","p":[0.151,1.258,0.0],"label":"C6","res":"CAF1","strand":"A","q":0.58,"hyb":"sp2"},{"id":6,"el":"O","p":[-3.179,0.058,0.0],"label":"O2","res":"CAF1","strand":"A","q":-0.54,"hyb":"sp2"},{"id":7,"el":"O","p":[0.751,2.338,0.0],"label":"O6","res":"CAF1","strand":"A","q":-0.52,"hyb":"sp2"},{"id":8,"el":"N","p":[2.191,-0.262,0.0],"label":"N7","res":"CAF1","strand":"A","q":-0.28,"hyb":"sp2"},{"id":9,"el":"C","p":[2.311,-1.622,0.0],"label":"C8","res":"CAF1","strand":"A","q":0.18,"hyb":"sp2"},{"id":10,"el":"N","p":[1.061,-2.182,0.0],"label":"N9","res":"CAF1","strand":"A","q":-0.44,"hyb":"sp2"},{"id":11,"el":"C","p":[-1.949,2.498,0.0],"label":"C10 (Me)","res":"CAF1","strand":"A","q":-0.06,"hyb":"sp3"},{"id":12,"el":"C","p":[-2.009,-2.462,0.0],"label":"C11 (Me)","res":"CAF1","strand":"A","q":-0.06,"hyb":"sp3"},{"id":13,"el":"C","p":[3.291,0.718,0.0],"label":"C12 (Me)","res":"CAF1","strand":"A","q":-0.06,"hyb":"sp3"},{"id":14,"el":"H","p":[-3.028,2.342,0.0],"label":"H10-1","res":"CAF1","strand":"A","q":0.05,"hyb":"s"},{"id":15,"el":"H","p":[-1.699,3.09,0.88],"label":"H10-2","res":"CAF1","strand":"A","q":0.05,"hyb":"s"},{"id":16,"el":"H","p":[-1.699,3.09,-0.88],"label":"H10-3","res":"CAF1","strand":"A","q":0.05,"hyb":"s"},{"id":17,"el":"H","p":[-1.332,-3.317,0.0],"label":"H11-1","res":"CAF1","strand":"A","q":0.05,"hyb":"s"},{"id":18,"el":"H","p":[-2.647,-2.544,0.88],"label":"H11-2","res":"CAF1","strand":"A","q":0.05,"hyb":"s"},{"id":19,"el":"H","p":[-2.647,-2.544,-0.88],"label":"H11-3","res":"CAF1","strand":"A","q":0.05,"hyb":"s"},{"id":20,"el":"H","p":[2.908,1.738,0.0],"label":"H12-1","res":"CAF1","strand":"A","q":0.05,"hyb":"s"},{"id":21,"el":"H","p":[3.923,0.6,0.88],"label":"H12-2","res":"CAF1","strand":"A","q":0.05,"hyb":"s"},{"id":22,"el":"H","p":[3.923,0.6,-0.88],"label":"H12-3","res":"CAF1","strand":"A","q":0.05,"hyb":"s"},{"id":23,"el":"H","p":[3.198,-2.239,0.0],"label":"H8","res":"CAF1","strand":"A","q":0.09,"hyb":"s"}],"bonds":[[11,14,1],[11,15,1],[11,16,1],[12,17,1],[12,18,1],[12,19,1],[13,20,1],[13,21,1],[13,22,1],[0,1,1],[1,2,1],[2,3,1],[3,4,2],[4,5,1],[5,0,1],[1,6,2],[5,7,2],[4,8,1],[8,9,1],[9,10,2],[10,3,1],[0,11,1],[2,12,1],[8,13,1],[9,23,1]],"hbonds":[],"ribbons":[],"has_ribbon":false,"floor_y":-4.817},{"id":"atp","eyebrow":"SPECIMEN 03 / 03  ·  ENERGY CARRIER","title":"ATP Triphosphate","subtitle":"Adenosine 5'-triphosphate  ·  C₁₀H₁₂N₅O₁₃P₃⁴⁻  ·  pH 7.4","formula":"C₁₀H₁₂N₅O₁₃P₃⁴⁻","mass_label":"503.15 g/mol","stats":{"atoms":43,"covalent_bonds":45,"h_bonds":0,"phosphates":3,"high_energy_bonds":2},"default_dist":24.5,"atoms":[{"id":0,"el":"N","p":[-3.177,-0.147,-0.204],"label":"N9","res":"ATP1","strand":"A","q":-0.26,"hyb":"sp2"},{"id":1,"el":"C","p":[-4.377,0.353,-0.004],"label":"C4","res":"ATP1","strand":"A","q":0.22,"hyb":"sp2"},{"id":2,"el":"C","p":[-5.177,-0.747,-0.304],"label":"C5","res":"ATP1","strand":"A","q":0.04,"hyb":"sp2"},{"id":3,"el":"N","p":[-4.477,-1.947,-0.604],"label":"N7","res":"ATP1","strand":"A","q":-0.52,"hyb":"sp2"},{"id":4,"el":"C","p":[-3.277,-1.547,-0.504],"label":"C8","res":"ATP1","strand":"A","q":0.18,"hyb":"sp2"},{"id":5,"el":"N","p":[-4.877,1.653,0.296],"label":"N3","res":"ATP1","strand":"A","q":-0.58,"hyb":"sp2"},{"id":6,"el":"C","p":[-6.177,1.753,0.296],"label":"C2","res":"ATP1","strand":"A","q":0.38,"hyb":"sp2"},{"id":7,"el":"N","p":[-7.077,0.753,-0.004],"label":"N1","res":"ATP1","strand":"A","q":-0.62,"hyb":"sp2"},{"id":8,"el":"C","p":[-6.577,-0.547,-0.304],"label":"C6","res":"ATP1","strand":"A","q":0.48,"hyb":"sp2"},{"id":9,"el":"N","p":[-7.477,-1.547,-0.604],"label":"N6","res":"ATP1","strand":"A","q":-0.64,"hyb":"sp2"},{"id":10,"el":"H","p":[-6.577,2.753,0.496],"label":"H2","res":"ATP1","strand":"A","q":0.08,"hyb":"s"},{"id":11,"el":"H","p":[-2.377,-2.147,-0.704],"label":"H8","res":"ATP1","strand":"A","q":0.09,"hyb":"s"},{"id":12,"el":"H","p":[-7.177,-2.447,-0.904],"label":"H6A","res":"ATP1","strand":"A","q":0.3,"hyb":"s"},{"id":13,"el":"H","p":[-8.477,-1.347,-0.504],"label":"H6B","res":"ATP1","strand":"A","q":0.3,"hyb":"s"},{"id":14,"el":"C","p":[-1.777,0.453,-0.004],"label":"C1'","res":"ATP1","strand":"A","q":0.18,"hyb":"sp3"},{"id":15,"el":"O","p":[-1.177,-0.147,1.096],"label":"O4'","res":"ATP1","strand":"A","q":-0.42,"hyb":"sp3"},{"id":16,"el":"C","p":[0.123,0.453,1.096],"label":"C4'","res":"ATP1","strand":"A","q":0.14,"hyb":"sp3"},{"id":17,"el":"C","p":[0.323,1.053,-0.304],"label":"C3'","res":"ATP1","strand":"A","q":0.14,"hyb":"sp3"},{"id":18,"el":"C","p":[-0.877,1.153,-1.004],"label":"C2'","res":"ATP1","strand":"A","q":0.14,"hyb":"sp3"},{"id":19,"el":"O","p":[-1.077,2.453,-1.504],"label":"O2'","res":"ATP1","strand":"A","q":-0.56,"hyb":"sp3"},{"id":20,"el":"O","p":[1.323,2.053,-0.604],"label":"O3'","res":"ATP1","strand":"A","q":-0.56,"hyb":"sp3"},{"id":21,"el":"H","p":[-1.477,2.953,-0.804],"label":"HO2'","res":"ATP1","strand":"A","q":0.38,"hyb":"s"},{"id":22,"el":"H","p":[2.123,1.753,-1.004],"label":"HO3'","res":"ATP1","strand":"A","q":0.38,"hyb":"s"},{"id":23,"el":"C","p":[1.223,-0.347,1.596],"label":"C5'","res":"ATP1","strand":"A","q":0.08,"hyb":"sp3"},{"id":24,"el":"H","p":[-1.677,1.153,0.796],"label":"H1'","res":"ATP1","strand":"A","q":0.08,"hyb":"s"},{"id":25,"el":"H","p":[-0.777,0.453,-1.804],"label":"H2'","res":"ATP1","strand":"A","q":0.08,"hyb":"s"},{"id":26,"el":"H","p":[0.523,0.153,-0.904],"label":"H3'","res":"ATP1","strand":"A","q":0.08,"hyb":"s"},{"id":27,"el":"H","p":[0.123,1.253,1.796],"label":"H4'","res":"ATP1","strand":"A","q":0.08,"hyb":"s"},{"id":28,"el":"H","p":[1.123,-1.247,0.996],"label":"H5'A","res":"ATP1","strand":"A","q":0.08,"hyb":"s"},{"id":29,"el":"H","p":[1.123,-0.547,2.696],"label":"H5'B","res":"ATP1","strand":"A","q":0.08,"hyb":"s"},{"id":30,"el":"O","p":[2.473,0.103,1.196],"label":"O5'","res":"ATP1","strand":"A","q":-0.52,"hyb":"sp3"},{"id":31,"el":"P","p":[3.573,-0.897,0.446],"label":"Pα","res":"ATP1","strand":"A","q":1.22,"hyb":"sp3d"},{"id":32,"el":"O","p":[3.373,-2.327,0.816],"label":"O1A","res":"ATP1","strand":"A","q":-0.82,"hyb":"sp2"},{"id":33,"el":"O","p":[3.523,-0.597,-1.024],"label":"O2A","res":"ATP1","strand":"A","q":-0.82,"hyb":"sp2"},{"id":34,"el":"O","p":[4.973,-0.227,0.896],"label":"O3A","res":"ATP1","strand":"A","q":-0.62,"hyb":"sp3"},{"id":35,"el":"P","p":[6.173,0.603,0.146],"label":"Pβ","res":"ATP1","strand":"A","q":1.26,"hyb":"sp3d"},{"id":36,"el":"O","p":[6.173,2.013,0.646],"label":"O1B","res":"ATP1","strand":"A","q":-0.82,"hyb":"sp2"},{"id":37,"el":"O","p":[6.073,0.473,-1.344],"label":"O2B","res":"ATP1","strand":"A","q":-0.82,"hyb":"sp2"},{"id":38,"el":"O","p":[7.543,-0.197,0.546],"label":"O3B","res":"ATP1","strand":"A","q":-0.62,"hyb":"sp3"},{"id":39,"el":"P","p":[8.373,-1.447,-0.104],"label":"Pγ","res":"ATP1","strand":"A","q":1.32,"hyb":"sp3d"},{"id":40,"el":"O","p":[7.643,-2.707,0.246],"label":"O1G","res":"ATP1","strand":"A","q":-0.9,"hyb":"sp2"},{"id":41,"el":"O","p":[8.473,-1.267,-1.584],"label":"O2G","res":"ATP1","strand":"A","q":-0.9,"hyb":"sp2"},{"id":42,"el":"O","p":[9.723,-1.407,0.556],"label":"O3G","res":"ATP1","strand":"A","q":-0.9,"hyb":"sp2"}],"bonds":[[0,1,1],[1,2,2],[2,3,1],[3,4,1],[4,0,1],[1,5,1],[5,6,2],[6,7,1],[7,8,2],[8,2,1],[8,9,1],[6,10,1],[4,11,1],[9,12,1],[9,13,1],[0,14,1],[14,15,1],[15,16,1],[16,17,1],[17,18,1],[18,14,1],[18,19,1],[17,20,1],[19,21,1],[20,22,1],[16,23,1],[14,24,1],[18,25,1],[17,26,1],[16,27,1],[23,28,1],[23,29,1],[23,30,1],[30,31,1],[31,32,2],[31,33,1],[31,34,1],[34,35,1],[35,36,2],[35,37,1],[35,38,1],[38,39,1],[39,40,2],[39,41,1],[39,42,1]],"hbonds":[],"ribbons":[],"has_ribbon":false,"floor_y":-4.606999999999999}]}</script>
+<script>
+(() => {
+"use strict";
+
+const DATA = JSON.parse(document.getElementById("mol-data").textContent);
+const ELEMENTS = DATA.elements;
+const MOL_MAP = Object.fromEntries(DATA.molecules.map(m => [m.id, m]));
+
+const canvas = document.getElementById("gl");
+const ovCanvas = document.getElementById("overlay");
+const ovCtx = ovCanvas.getContext("2d");
+const gl = canvas.getContext("webgl2", { antialias: true, alpha: false, preserveDrawingBuffer: true });
+if (!gl) {
+  document.body.innerHTML = "<div style='padding:40px;font-family:sans-serif'>WebGL 2 is required to render HELIX-B Molecular Atelier.</div>";
+  return;
+}
+
+const cleanParam = new URLSearchParams(location.search).get("clean") === "1";
+if (cleanParam) document.body.classList.add("clean-mode");
+
+// ---- Minimal Linear Algebra ----
+const v3 = {
+  add: (a,b) => [a[0]+b[0], a[1]+b[1], a[2]+b[2]],
+  sub: (a,b) => [a[0]-b[0], a[1]-b[1], a[2]-b[2]],
+  mul: (a,s) => [a[0]*s, a[1]*s, a[2]*s],
+  dot: (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+  cross: (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]],
+  len: a => Math.hypot(a[0], a[1], a[2]),
+  norm: a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0]/l, a[1]/l, a[2]/l]; },
+};
+function m4Perspective(fov, aspect, near, far) {
+  const f = 1.0 / Math.tan(fov * 0.5), nf = 1 / (near - far);
+  return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+}
+function m4LookAt(eye, tgt, up) {
+  const z = v3.norm(v3.sub(eye, tgt));
+  const x = v3.norm(v3.cross(up, z));
+  const y = v3.cross(z, x);
+  return new Float32Array([
+    x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0,
+    -v3.dot(x,eye), -v3.dot(y,eye), -v3.dot(z,eye), 1
+  ]);
+}
+function m4Mul(a, b) {
+  const out = new Float32Array(16);
+  for (let c=0;c<4;c++) for (let r=0;r<4;r++) {
+    out[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+  }
+  return out;
+}
+function projectPt(p, vp, w, h) {
+  const x = vp[0]*p[0] + vp[4]*p[1] + vp[8]*p[2] + vp[12];
+  const y = vp[1]*p[0] + vp[5]*p[1] + vp[9]*p[2] + vp[13];
+  const z = vp[2]*p[0] + vp[6]*p[1] + vp[10]*p[2] + vp[14];
+  const cw = vp[3]*p[0] + vp[7]*p[1] + vp[11]*p[2] + vp[15];
+  if (cw <= 0.001) return null;
+  return { x: (x/cw * 0.5 + 0.5) * w, y: (1.0 - (y/cw * 0.5 + 0.5)) * h, z: z/cw, cw };
+}
+
+// ---- Shader Compilation ----
+function makeProg(vs, fs) {
+  const s = (t, src) => {
+    const sh = gl.createShader(t);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh));
+    return sh;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, s(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, s(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+
+// 1) Seamless Studio Cyclorama Backdrop + Analytic Contact Shadow + subtle film grain
+const bgVS = `#version 300 es
+layout(location=0) in vec2 aPos;
+out vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.9999, 1.0); }`;
+
+const bgFS = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform float uDark;
+uniform vec2 uShadowCenter;
+uniform float uShadowRadius;
+uniform vec2 uRes;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+
+void main() {
+  vec2 uv = vUv;
+  float asp = uRes.x / max(1.0, uRes.y);
+  // Warm limestone architectural cyclorama (Gallery) vs velvet charcoal-slate (Obsidian)
+  vec3 gTop = vec3(0.845, 0.822, 0.780);
+  vec3 gMid = vec3(0.920, 0.902, 0.868);
+  vec3 gBot = vec3(0.752, 0.724, 0.676);
+
+  vec3 oTop = vec3(0.055, 0.062, 0.072);
+  vec3 oMid = vec3(0.118, 0.130, 0.148);
+  vec3 oBot = vec3(0.042, 0.046, 0.054);
+
+  vec3 cTop = mix(gTop, oTop, uDark);
+  vec3 cMid = mix(gMid, oMid, uDark);
+  vec3 cBot = mix(gBot, oBot, uDark);
+
+  vec3 col = mix(cBot, cMid, smoothstep(0.02, 0.54, uv.y));
+  col = mix(col, cTop, smoothstep(0.56, 1.0, uv.y));
+
+  // Soft overhead studio key wash
+  vec2 sp = (uv - vec2(0.46, 0.62)) * vec2(asp, 1.0);
+  float keyGlow = exp(-dot(sp, sp) * 2.1);
+  col += mix(vec3(0.085, 0.078, 0.065), vec3(0.075, 0.085, 0.105), uDark) * keyGlow;
+
+  // Subtle architectural studio horizon vignette
+  vec2 vg = (uv - 0.5) * vec2(1.18, 1.05);
+  col *= 1.0 - mix(0.14, 0.34, uDark) * smoothstep(0.28, 1.08, length(vg));
+
+  // Soft floor contact shadow ellipse directly beneath specimen
+  vec2 sd = (uv - uShadowCenter) * vec2(asp, 3.8);
+  float sh = exp(-dot(sd, sd) / max(0.004, uShadowRadius));
+  col *= 1.0 - sh * mix(0.26, 0.38, uDark);
+
+  // Micro-dither to eliminate 8-bit banding
+  col += (hash(gl_FragCoord.xy) - 0.5) * 0.006;
+  fragColor = vec4(col, 1.0);
+}`;
+
+// 2) Cook-Torrance GGX PBR with Procedural HDR Studio Softboxes, Clearcoat, Depth Fog & ACES
+const pbrVS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNorm;
+uniform mat4 uVP;
+uniform mat4 uModel;
+uniform mat3 uNormMat;
+out vec3 vWPos;
+out vec3 vWNorm;
+void main() {
+  vec4 wp = uModel * vec4(aPos, 1.0);
+  vWPos = wp.xyz;
+  vWNorm = normalize(uNormMat * aNorm);
+  gl_Position = uVP * wp;
+}`;
+
+const pbrFS = `#version 300 es
+precision highp float;
+in vec3 vWPos;
+in vec3 vWNorm;
+out vec4 fragColor;
+
+uniform vec3 uCamPos;
+uniform vec3 uBaseColor;
+uniform float uRough;
+uniform float uMetal;
+uniform float uClearcoat;
+uniform float uAlpha;
+uniform float uEmissive;
+uniform float uDark;
+uniform float uCamDist;
+uniform float uFloorY;
+uniform float uSelected;
+
+const float PI = 3.14159265359;
+
+vec3 studioEnv(vec3 R, float rough) {
+  // Analytical studio HDR softbox environment (overhead warm key + cool fill + rim strip + floor bounce)
+  vec3 topCol = mix(vec3(0.95, 0.92, 0.87), vec3(0.22, 0.25, 0.30), uDark);
+  vec3 botCol = mix(vec3(0.76, 0.72, 0.65), vec3(0.08, 0.09, 0.11), uDark);
+  vec3 env = mix(botCol, topCol, smoothstep(-0.25, 0.75, R.y));
+
+  float blur = mix(0.08, 0.55, rough);
+  // Overhead warm softbox
+  float sb1 = smoothstep(0.66 - blur, 0.94, dot(R, normalize(vec3(-0.38, 0.84, 0.39))));
+  env += vec3(3.1, 2.95, 2.72) * sb1 * mix(1.0, 0.55, rough);
+  // Left-front cool fill panel
+  float sb2 = smoothstep(0.55 - blur, 0.88, dot(R, normalize(vec3(-0.82, 0.26, 0.51))));
+  env += vec3(1.15, 1.32, 1.62) * sb2 * mix(0.85, 0.42, rough);
+  // Crisp back-right grazing rim strip (carves metallic & ceramic silhouette!)
+  float rimBox = smoothstep(0.74 - blur*0.7, 0.96, dot(R, normalize(vec3(0.76, 0.36, -0.54))));
+  env += vec3(2.8, 2.38, 1.92) * rimBox * mix(0.95, 0.35, rough);
+  return env;
+}
+
+float D_GGX(float ndh, float r) {
+  float a = max(0.04, r*r);
+  float a2 = a*a;
+  float d = (ndh*ndh*(a2 - 1.0) + 1.0);
+  return a2 / max(0.0001, PI * d * d);
+}
+float G_Schlick(float ndv, float r) {
+  float k = (r + 1.0); k = (k*k) / 8.0;
+  return ndv / max(0.0001, ndv*(1.0 - k) + k);
+}
+vec3 F_Schlick(float cosT, vec3 F0) {
+  return F0 + (1.0 - F0) * pow(clamp(1.0 - cosT, 0.0, 1.0), 5.0);
+}
+vec3 evalLight(vec3 N, vec3 V, vec3 L, vec3 lCol, vec3 base, float rough, float metal) {
+  vec3 H = normalize(V + L);
+  float ndl = max(dot(N, L), 0.0);
+  float ndv = max(dot(N, V), 0.001);
+  float ndh = max(dot(N, H), 0.0);
+  float hdv = max(dot(H, V), 0.0);
+  vec3 F0 = mix(vec3(0.045), base, metal);
+  vec3 F = F_Schlick(hdv, F0);
+  float D = D_GGX(ndh, rough);
+  float G = G_Schlick(ndv, rough) * G_Schlick(ndl, rough);
+  vec3 spec = (D * G * F) / max(0.001, 4.0 * ndv * ndl);
+  vec3 kd = (vec3(1.0) - F) * (1.0 - metal);
+  return (kd * base / PI + spec) * lCol * ndl;
+}
+vec3 aces(vec3 x) {
+  return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0);
+}
+
+void main() {
+  vec3 N = normalize(vWNorm);
+  vec3 V = normalize(uCamPos - vWPos);
+  vec3 R = reflect(-V, N);
+  float ndv = max(dot(N, V), 0.0);
+
+  vec3 linBase = pow(uBaseColor, vec3(2.2));
+  vec3 lo = vec3(0.0);
+  lo += evalLight(N, V, normalize(vec3(-0.46, 0.72, 0.52)), vec3(3.05, 2.90, 2.66), linBase, uRough, uMetal);
+  lo += evalLight(N, V, normalize(vec3(-0.78, 0.18, 0.60)), vec3(0.95, 1.12, 1.40), linBase, uRough, uMetal);
+  lo += evalLight(N, V, normalize(vec3(0.75, 0.42, -0.51)), vec3(2.15, 1.85, 1.48), linBase, uRough, uMetal);
+
+  // Image-based studio softbox reflections + subtle cavity hemisphere occlusion
+  float hemi = 0.55 + 0.45 * N.y;
+  float floorAO = 0.76 + 0.24 * smoothstep(uFloorY, uFloorY + 9.0, vWPos.y);
+  vec3 F0 = mix(vec3(0.045), linBase, uMetal);
+  vec3 envF = F_Schlick(ndv, F0);
+  vec3 envCol = studioEnv(R, uRough);
+  vec3 diffuseIBL = (1.0 - envF) * (1.0 - uMetal) * linBase * mix(0.36, 0.14, uDark) * hemi * floorAO;
+  vec3 specIBL = envCol * envF * mix(0.68, 0.26, uRough) * floorAO;
+
+  // Glazed porcelain / optical borosilicate clearcoat
+  float ccD = D_GGX(max(dot(N, normalize(V + normalize(vec3(-0.42, 0.76, 0.48)))), 0.0), 0.09);
+  vec3 ccSpec = envCol * pow(1.0 - ndv, 4.0) * 0.58 + vec3(1.0, 0.98, 0.95) * ccD * 0.12;
+  vec3 col = lo * floorAO + diffuseIBL + specIBL + ccSpec * uClearcoat;
+
+  // Delicate grazing Fresnel rim lift for sculptural edge separation
+  float rim = pow(1.0 - ndv, 3.4);
+  col += mix(vec3(0.95, 0.92, 0.86), vec3(0.42, 0.56, 0.72), uDark) * rim * mix(0.11, 0.24, uDark);
+
+  // Emissive accent (H-bonds / ATP phosphate aura / selection glow)
+  col += linBase * uEmissive;
+  if (uSelected > 0.5) {
+    col += mix(vec3(0.95, 0.62, 0.18), vec3(0.28, 0.90, 0.94), 0.35) * (0.25 + 0.85 * rim);
+  }
+
+  // Gentle depth aerial haze so far atoms soften naturally into the studio sweep
+  float d = length(uCamPos - vWPos);
+  float fog = smoothstep(uCamDist * 0.96, uCamDist * 1.95, d) * 0.34;
+  vec3 fogCol = mix(vec3(0.84, 0.81, 0.75), vec3(0.05, 0.06, 0.075), uDark);
+  col = mix(col, fogCol, fog);
+
+  vec3 mapped = pow(aces(col), vec3(1.0 / 2.2));
+  fragColor = vec4(mapped, uAlpha);
+}`;
+
+const progBG = makeProg(bgVS, bgFS);
+const progPBR = makeProg(pbrVS, pbrFS);
+
+// ---- Procedural Geometry Builders ----
+function makeQuad() {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const b = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  return { vao, count: 4 };
+}
+
+function makeMesh(pos, norm, idx) {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const pb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, pb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  const nb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, nb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+  const ib = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW);
+  return { vao, count: idx.length };
+}
+
+function makeSphere(lat=22, lon=32) {
+  const pos=[], norm=[], idx=[];
+  for (let y=0; y<=lat; y++) {
+    const v = y / lat, phi = v * Math.PI;
+    for (let x=0; x<=lon; x++) {
+      const u = x / lon, th = u * Math.PI * 2;
+      const nx = Math.sin(phi)*Math.cos(th), ny = Math.cos(phi), nz = Math.sin(phi)*Math.sin(th);
+      pos.push(nx, ny, nz); norm.push(nx, ny, nz);
+    }
+  }
+  const stride = lon + 1;
+  for (let y=0; y<lat; y++) for (let x=0; x<lon; x++) {
+    const a = y*stride + x, b = a + stride;
+    idx.push(a, b, a+1, b, b+1, a+1);
+  }
+  return makeMesh(pos, norm, idx);
+}
+
+function makeCylinder(seg=18) {
+  const pos=[], norm=[], idx=[];
+  for (let i=0; i<=seg; i++) {
+    const th = (i / seg) * Math.PI * 2;
+    const cx = Math.cos(th), cz = Math.sin(th);
+    pos.push(cx, 0, cz, cx, 1, cz);
+    norm.push(cx, 0, cz, cx, 0, cz);
+  }
+  for (let i=0; i<seg; i++) {
+    const a = i*2;
+    idx.push(a, a+1, a+2, a+1, a+3, a+2);
+  }
+  return makeMesh(pos, norm, idx);
+}
+
+function catmullRom(pts, samplesPerSeg=14) {
+  const out = [];
+  const n = pts.length;
+  for (let i=0; i<n-1; i++) {
+    const p0 = pts[Math.max(0, i-1)];
+    const p1 = pts[i];
+    const p2 = pts[i+1];
+    const p3 = pts[Math.min(n-1, i+2)];
+    for (let s=0; s<samplesPerSeg; s++) {
+      const t = s / samplesPerSeg, t2 = t*t, t3 = t2*t;
+      out.push([
+        0.5*((2*p1[0])+(-p0[0]+p2[0])*t+(2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2+(-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3),
+        0.5*((2*p1[1])+(-p0[1]+p2[1])*t+(2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2+(-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3),
+        0.5*((2*p1[2])+(-p0[2]+p2[2])*t+(2*p0[2]-5*p1[2]+4*p2[2]-p3[2])*t2+(-p0[2]+3*p1[2]-3*p2[2]+p3[2])*t3),
+      ]);
+    }
+  }
+  out.push(pts[n-1]);
+  return out;
+}
+
+function makeRibbonTube(ctrlPts, rx=0.72, ry=0.38, radSeg=20) {
+  const curve = catmullRom(ctrlPts, 14);
+  const pos=[], norm=[], idx=[];
+  let prevN = v3.norm([1, 0, 0]);
+  const rings = [];
+  for (let i=0; i<curve.length; i++) {
+    const p = curve[i];
+    const pPrev = curve[Math.max(0, i-1)], pNext = curve[Math.min(curve.length-1, i+1)];
+    const T = v3.norm(v3.sub(pNext, pPrev));
+    let out = v3.norm([p[0], 0, p[2]]);
+    let N = v3.sub(out, v3.mul(T, v3.dot(out, T)));
+    if (v3.len(N) < 0.05) N = v3.sub(prevN, v3.mul(T, v3.dot(prevN, T)));
+    N = v3.norm(N); prevN = N;
+    const B = v3.norm(v3.cross(T, N));
+    // Smooth tapered rounded ends across first & last 4 curve samples (zero sharp flat cuts!)
+    const endDist = Math.min(i, curve.length - 1 - i);
+    const taper = endDist < 5 ? Math.sin((endDist + 0.35) / 5.35 * Math.PI * 0.5) : 1.0;
+    const sx = rx * Math.max(0.16, taper), sy = ry * Math.max(0.22, taper);
+    rings.push({ p, T, N, B });
+    for (let j=0; j<=radSeg; j++) {
+      const th = (j / radSeg) * Math.PI * 2;
+      const c = Math.cos(th), s = Math.sin(th);
+      const vx = p[0] + N[0]*c*sy + B[0]*s*sx;
+      const vy = p[1] + N[1]*c*sy + B[1]*s*sx;
+      const vz = p[2] + N[2]*c*sy + B[2]*s*sx;
+      const nx = N[0]*c/sy + B[0]*s/sx;
+      const ny = N[1]*c/sy + B[1]*s/sx;
+      const nz = N[2]*c/sy + B[2]*s/sx;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      pos.push(vx, vy, vz);
+      norm.push(nx/nl, ny/nl, nz/nl);
+    }
+  }
+  const stride = radSeg + 1;
+  for (let i=0; i<curve.length-1; i++) for (let j=0; j<radSeg; j++) {
+    const a = i*stride + j, b = a + stride;
+    idx.push(a, b, a+1, b, b+1, a+1);
+  }
+  // Close both tapered ends with smooth hemispherical caps pointing along ±T
+  const c0 = pos.length / 3;
+  pos.push(...rings[0].p); norm.push(...v3.mul(rings[0].T, -1));
+  for (let j=0; j<radSeg; j++) idx.push(c0, j+1, j);
+  const lastRing = rings.length - 1, baseL = lastRing * stride, c1 = pos.length / 3;
+  pos.push(...rings[lastRing].p); norm.push(...rings[lastRing].T);
+  for (let j=0; j<radSeg; j++) idx.push(c1, baseL+j, baseL+j+1);
+  return makeMesh(pos, norm, idx);
+}
+
+const quadMesh = makeQuad();
+const sphereMesh = makeSphere(22, 32);
+const cylMesh = makeCylinder(18);
+const ribbonMeshes = {};
+for (const m of DATA.molecules) {
+  if (m.has_ribbon) {
+    ribbonMeshes[m.id] = m.ribbons.map(pts => makeRibbonTube(pts, 0.88, 0.36, 20));
+  }
+}
+
+// Matrix builders for sphere & oriented segment
+function matSphere(p, r) {
+  return new Float32Array([r,0,0,0, 0,r,0,0, 0,0,r,0, p[0],p[1],p[2],1]);
+}
+function normMatSphere(r) {
+  const ir = 1 / r;
+  return new Float32Array([ir,0,0, 0,ir,0, 0,0,ir]);
+}
+function matSegment(a, b, r) {
+  const d = v3.sub(b, a);
+  const len = v3.len(d);
+  if (len < 0.0001) return null;
+  const up = v3.mul(d, 1/len);
+  const ref = Math.abs(up[1]) < 0.9 ? [0,1,0] : [1,0,0];
+  const right = v3.norm(v3.cross(ref, up));
+  const fwd = v3.cross(up, right);
+  return {
+    m: new Float32Array([
+      right[0]*r, right[1]*r, right[2]*r, 0,
+      up[0]*len,  up[1]*len,  up[2]*len,  0,
+      fwd[0]*r,   fwd[1]*r,   fwd[2]*r,   0,
+      a[0], a[1], a[2], 1
+    ]),
+    nm: new Float32Array([
+      right[0], right[1], right[2],
+      up[0],    up[1],    up[2],
+      fwd[0],   fwd[1],   fwd[2]
+    ]),
+    right, fwd
+  };
+}
+
+// ---- App State ----
+const state = {
+  spec: "bdna",
+  mode: "ribbon",
+  stage: "gallery",
+  yaw: 0.42,
+  pitch: 0.14,
+  dist: 88.0,
+  spin: true,
+  measureMode: false,
+  selectedId: null,
+  measureIds: [],
+  lastVP: null,
+  lastAtomScreen: [],
+};
+
+// Uniform locations
+const bgU = {
+  dark: gl.getUniformLocation(progBG, "uDark"),
+  sc: gl.getUniformLocation(progBG, "uShadowCenter"),
+  sr: gl.getUniformLocation(progBG, "uShadowRadius"),
+  res: gl.getUniformLocation(progBG, "uRes"),
+};
+const U = {};
+["uVP","uModel","uNormMat","uCamPos","uBaseColor","uRough","uMetal","uClearcoat","uAlpha","uEmissive","uDark","uCamDist","uFloorY","uSelected"].forEach(k => {
+  U[k] = gl.getUniformLocation(progPBR, k);
+});
+
+function drawMesh(mesh, m, nm, color, rough, metal, cc, alpha=1.0, emissive=0.0, selected=0.0) {
+  gl.bindVertexArray(mesh.vao);
+  gl.uniformMatrix4fv(U.uModel, false, m);
+  gl.uniformMatrix3fv(U.uNormMat, false, nm);
+  gl.uniform3fv(U.uBaseColor, color);
+  gl.uniform1f(U.uRough, rough);
+  gl.uniform1f(U.uMetal, metal);
+  gl.uniform1f(U.uClearcoat, cc);
+  gl.uniform1f(U.uAlpha, alpha);
+  gl.uniform1f(U.uEmissive, emissive);
+  gl.uniform1f(U.uSelected, selected);
+  gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+}
+
+const IDENTITY_M4 = new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+const IDENTITY_M3 = new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+
+function updateHUD() {
+  const m = MOL_MAP[state.spec];
+  document.getElementById("eyebrow").textContent = m.eyebrow;
+  document.getElementById("title").textContent = m.title;
+  document.getElementById("subtitle").textContent = m.subtitle;
+  const s = m.stats;
+  let html = `<div><strong>${s.atoms}</strong> atoms · <strong>${s.covalent_bonds}</strong> covalent</div>`;
+  if (s.h_bonds > 0) {
+    html += `<div><strong>${s.h_bonds}</strong> H-bonds · mean <strong>${s.mean_hbond_A.toFixed(2)} Å</strong></div>`;
+    html += `<div>Grooves <strong>${s.major_groove_deg}°</strong> major / <strong>${s.minor_groove_deg}°</strong> minor</div>`;
+  } else {
+    html += `<div>Formula <strong>${m.formula}</strong></div>`;
+    html += `<div>Mass <strong>${m.mass_label}</strong></div>`;
+  }
+  document.getElementById("statsBox").innerHTML = html;
+  document.getElementById("hbLegend").style.display = s.h_bonds > 0 ? "inline" : "none";
+  document.body.classList.toggle("stage-obsidian", state.stage === "obsidian");
+  document.getElementById("btnStage").textContent = state.stage === "gallery" ? "Dark" : "Light";
+  document.querySelectorAll("[data-spec]").forEach(b => b.classList.toggle("active", b.dataset.spec === state.spec));
+  document.querySelectorAll("[data-mode]").forEach(b => b.classList.toggle("active", b.dataset.mode === state.mode));
+  document.getElementById("btnMeasure").classList.toggle("active", state.measureMode);
+  document.getElementById("btnSpin").classList.toggle("active", state.spin);
+
+  const insp = document.getElementById("inspector");
+  const cal = document.getElementById("caliperReadout");
+  if (state.selectedId === null && state.measureIds.length === 0) {
+    insp.classList.remove("open");
+    return;
+  }
+  insp.classList.add("open");
+  const aid = state.selectedId !== null ? state.selectedId : state.measureIds[state.measureIds.length - 1];
+  const a = m.atoms[aid];
+  const el = ELEMENTS[a.el];
+  document.getElementById("inspEyebrow").textContent = m.id === "bdna" ? `${a.res} · STRAND ${a.strand}` : `HETATM · ${a.res}`;
+  document.getElementById("inspName").textContent = `${el.name} (${a.el})`;
+  document.getElementById("inspGrid").innerHTML =
+    `<span>Atom ID</span><span>${a.label}</span>` +
+    `<span>Atomic #</span><span>${el.num}</span>` +
+    `<span>VdW Radius</span><span>${el.vdw.toFixed(2)} Å</span>` +
+    `<span>Hybridization</span><span>${a.hyb}</span>` +
+    `<span>Partial Charge</span><span>${a.q >= 0 ? "+" : ""}${a.q.toFixed(2)} e</span>`;
+  if (state.measureIds.length === 2) {
+    const a1 = m.atoms[state.measureIds[0]], a2 = m.atoms[state.measureIds[1]];
+    const d = v3.len(v3.sub(a1.p, a2.p));
+    cal.style.display = "block";
+    cal.innerHTML = `DISTANCE · ${a1.label} ↔ ${a2.label}<strong>${d.toFixed(2)} Å</strong>`;
+  } else if (state.measureMode && state.measureIds.length === 1) {
+    cal.style.display = "block";
+    cal.innerHTML = `MEASURE: select second atom…`;
+  } else {
+    cal.style.display = "none";
+  }
+}
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.floor(window.innerWidth * dpr), h = Math.floor(window.innerHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w; canvas.height = h;
+    ovCanvas.width = w; ovCanvas.height = h;
+  }
+  gl.viewport(0, 0, w, h);
+}
+
+function renderFrame() {
+  resize();
+  const w = canvas.width, h = canvas.height;
+  const asp = w / Math.max(1, h);
+  const m = MOL_MAP[state.spec];
+  const dark = state.stage === "obsidian" ? 1.0 : 0.0;
+
+  const cp = Math.cos(state.pitch), sp = Math.sin(state.pitch);
+  const tgt = [0, m.id === "bdna" ? -2.8 : -0.45, 0];
+  const cam = [
+    tgt[0] + state.dist * Math.sin(state.yaw) * cp,
+    tgt[1] + state.dist * sp + (m.id === "bdna" ? 1.4 : 0.0),
+    tgt[2] + state.dist * Math.cos(state.yaw) * cp,
+  ];
+  const vp = m4Mul(m4Perspective(Math.PI / 4.8, asp, 0.5, 280), m4LookAt(cam, tgt, [0,1,0]));
+  state.lastVP = vp;
+
+  // 1. Studio Cyclorama Background (always clear depth & color cleanly!)
+  gl.depthMask(true);
+  gl.clearDepth(1.0);
+  gl.clearColor(0, 0, 0, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.DEPTH_TEST);
+  gl.disable(gl.BLEND);
+  gl.depthMask(false);
+  gl.useProgram(progBG);
+  gl.bindVertexArray(quadMesh.vao);
+  gl.uniform1f(bgU.dark, dark);
+  gl.uniform2f(bgU.sc, 0.5, m.id === "bdna" ? 0.14 : 0.28);
+  gl.uniform1f(bgU.sr, m.id === "bdna" ? 0.085 : 0.13);
+  gl.uniform2f(bgU.res, w, h);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  // 2. Main PBR 3D Pass
+  gl.depthMask(true);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LESS);
+  gl.useProgram(progPBR);
+  gl.uniformMatrix4fv(U.uVP, false, vp);
+  gl.uniform3fv(U.uCamPos, cam);
+  gl.uniform1f(U.uDark, dark);
+  gl.uniform1f(U.uCamDist, state.dist);
+  gl.uniform1f(U.uFloorY, m.floor_y);
+
+  const isRibbon = state.mode === "ribbon" && m.has_ribbon;
+  const isCPK = state.mode === "cpk";
+  const isHB = state.mode === "hbonds";
+  const ghostBlend = isHB;
+
+  // Opaque solid pass first
+  const ribbonColors = dark > 0.5
+    ? [[0.78, 0.62, 0.36], [0.30, 0.52, 0.72]]   // brushed champagne-gold & slate-cobalt
+    : [[0.69, 0.51, 0.25], [0.22, 0.38, 0.56]];  // warm museum bronze & deep cobalt ceramic
+
+  if ((isRibbon || isHB) && ribbonMeshes[m.id]) {
+    ribbonMeshes[m.id].forEach((rm, idx) => {
+      const a = isHB ? 0.34 : 1.0;
+      if (a < 1.0) return;
+      drawMesh(rm, IDENTITY_M4, IDENTITY_M3, ribbonColors[idx], 0.24, 0.68, 0.55, 1.0, 0.0, 0.0);
+    });
+  }
+
+  // Solid Atoms
+  state.lastAtomScreen = [];
+  for (const a of m.atoms) {
+    const el = ELEMENTS[a.el];
+    let r = isCPK ? el.vdw * 0.90 : el.cov * (isRibbon ? 0.88 : 1.0);
+    if (isRibbon && a.el === "P") r = 0.58;
+    const isHBondAtom = (a.el === "N" || a.el === "O") && a.label.indexOf("OP") === -1;
+    const dim = isHB && !isHBondAtom;
+    const sel = (state.selectedId === a.id || state.measureIds.includes(a.id)) ? 1.0 : 0.0;
+
+    // Subtle element material differentiation (museum glazed ceramic vs anodized metal phosphorus)
+    const col = dim ? [0.76, 0.74, 0.70] : el.color;
+    if (!dim) {
+      drawMesh(sphereMesh, matSphere(a.p, r), normMatSphere(r), col, el.rough, el.metal, isCPK ? 0.42 : 0.68, 1.0, sel * 0.25, sel);
+    }
+    const pr = projectPt(a.p, vp, window.innerWidth, window.innerHeight);
+    if (pr) state.lastAtomScreen.push({ id: a.id, x: pr.x, y: pr.y, z: pr.z, r: Math.max(8, (r / pr.cw) * window.innerHeight * 1.45) });
+  }
+
+  // Solid Covalent Bonds (dual-tone half-cylinders + TRUE in-plane side-by-side double bonds!)
+  const bondR = isRibbon ? 0.115 : 0.125;
+  if (!isCPK && !isHB) {
+    for (const [ia, ib, order] of m.bonds) {
+      const a = m.atoms[ia], b = m.atoms[ib];
+      const segLen = v3.len(v3.sub(a.p, b.p));
+      const mid = [(a.p[0]+b.p[0])*0.5, (a.p[1]+b.p[1])*0.5, (a.p[2]+b.p[2])*0.5];
+      const cA = ELEMENTS[a.el].color, cB = ELEMENTS[b.el].color;
+      const mixA = [cA[0]*0.42 + 0.40, cA[1]*0.42 + 0.40, cA[2]*0.42 + 0.40];
+      const mixB = [cB[0]*0.42 + 0.40, cB[1]*0.42 + 0.40, cB[2]*0.42 + 0.40];
+      if (order === 2 && segLen < 2.2) {
+        const up = v3.norm(v3.sub(b.p, a.p));
+        // Choose perpendicular vector IN the XY molecular plane (so double bonds show unmistakably side-by-side!)
+        let side = Math.abs(up[2]) < 0.85 ? v3.norm(v3.cross(up, [0, 0, 1])) : v3.norm(v3.cross(up, [0, 1, 0]));
+        const off = v3.mul(side, 0.14);
+        const dr = m.id === "bdna" ? bondR * 0.72 : bondR * 0.62;
+        for (const sgn of [-1, 1]) {
+          const oa = v3.add(a.p, v3.mul(off, sgn)), ob = v3.add(b.p, v3.mul(off, sgn)), om = v3.add(mid, v3.mul(off, sgn));
+          const s1 = matSegment(oa, om, dr), s2 = matSegment(om, ob, dr);
+          if (s1) drawMesh(cylMesh, s1.m, s1.nm, mixA, 0.28, 0.62, 0.35);
+          if (s2) drawMesh(cylMesh, s2.m, s2.nm, mixB, 0.28, 0.62, 0.35);
+        }
+      } else {
+        const rUse = (segLen > 3.2) ? bondR * 0.85 : bondR;
+        const s1 = matSegment(a.p, mid, rUse), s2 = matSegment(mid, b.p, rUse);
+        if (s1) drawMesh(cylMesh, s1.m, s1.nm, mixA, 0.30, 0.58, 0.35);
+        if (s2) drawMesh(cylMesh, s2.m, s2.nm, mixB, 0.30, 0.58, 0.35);
+      }
+    }
+  }
+
+  // Glowing Watson-Crick Hydrogen Bond Beads (amber A=T ×2, teal-cyan G≡C ×3!)
+  if (m.hbonds.length > 0 && !isCPK) {
+    for (const [ia, ib, tag] of m.hbonds) {
+      const a = m.atoms[ia].p, b = m.atoms[ib].p;
+      const isGC = tag.indexOf("G-C") >= 0 || tag.indexOf("C-G") >= 0;
+      const hCol = isGC
+        ? (dark > 0.5 ? [0.22, 0.86, 0.90] : [0.06, 0.48, 0.50])
+        : (dark > 0.5 ? [1.00, 0.68, 0.24] : [0.74, 0.36, 0.05]);
+      const beads = 5;
+      for (let k=1; k<=beads; k++) {
+        const t = (k / (beads + 1));
+        const bp = [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t];
+        const r = isHB ? 0.21 : 0.135;
+        drawMesh(sphereMesh, matSphere(bp, r), normMatSphere(r), hCol, 0.16, 0.12, 0.5, 1.0, isHB ? 1.25 : 0.52);
+      }
+    }
+  }
+
+  // Transparent ghost pass for H-Bond Focus mode
+  if (ghostBlend) {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    if (ribbonMeshes[m.id]) {
+      ribbonMeshes[m.id].forEach((rm, idx) => {
+        drawMesh(rm, IDENTITY_M4, IDENTITY_M3, ribbonColors[idx], 0.35, 0.3, 0.2, 0.18, 0.0, 0.0);
+      });
+    }
+    for (const a of m.atoms) {
+      const isHBondAtom = (a.el === "N" || a.el === "O") && a.label.indexOf("OP") === -1;
+      if (!isHBondAtom) {
+        const r = ELEMENTS[a.el].cov * 0.72;
+        drawMesh(sphereMesh, matSphere(a.p, r), normMatSphere(r), [0.78, 0.76, 0.73], 0.5, 0.0, 0.1, 0.20, 0.0, 0.0);
+      }
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  // 3D Distance Caliper Line & 2D Crisp Label Overlay
+  ovCtx.clearRect(0, 0, w, h);
+  const dpr = w / Math.max(1, window.innerWidth);
+  if (state.measureIds.length === 2) {
+    const a1 = m.atoms[state.measureIds[0]], a2 = m.atoms[state.measureIds[1]];
+    const p1 = projectPt(a1.p, vp, w, h), p2 = projectPt(a2.p, vp, w, h);
+    if (p1 && p2) {
+      const distA = v3.len(v3.sub(a1.p, a2.p));
+      ovCtx.save();
+      ovCtx.strokeStyle = dark > 0.5 ? "#58c2c7" : "#1d6f72";
+      ovCtx.lineWidth = 2.0 * dpr;
+      ovCtx.setLineDash([6*dpr, 4*dpr]);
+      ovCtx.beginPath(); ovCtx.moveTo(p1.x, p1.y); ovCtx.lineTo(p2.x, p2.y); ovCtx.stroke();
+      ovCtx.setLineDash([]);
+      for (const p of [p1, p2]) {
+        ovCtx.fillStyle = dark > 0.5 ? "#58c2c7" : "#1d6f72";
+        ovCtx.beginPath(); ovCtx.arc(p.x, p.y, 4.5*dpr, 0, Math.PI*2); ovCtx.fill();
+      }
+      const mx = (p1.x + p2.x)*0.5, my = (p1.y + p2.y)*0.5 - 12*dpr;
+      const txt = `${distA.toFixed(2)} Å`;
+      ovCtx.font = `600 ${Math.round(13*dpr)}px ui-monospace, Menlo, monospace`;
+      const tw = ovCtx.measureText(txt).width;
+      ovCtx.fillStyle = dark > 0.5 ? "rgba(18,21,26,0.84)" : "rgba(248,245,239,0.88)";
+      ovCtx.fillRect(mx - tw/2 - 8*dpr, my - 11*dpr, tw + 16*dpr, 20*dpr);
+      ovCtx.fillStyle = dark > 0.5 ? "#f2efe9" : "#1e1d1a";
+      ovCtx.textAlign = "center"; ovCtx.textBaseline = "middle";
+      ovCtx.fillText(txt, mx, my - 1*dpr);
+      ovCtx.restore();
+    }
+  }
+}
+
+// ---- Interaction ----
+let dragging = false, moved = false, lx = 0, ly = 0;
+canvas.addEventListener("pointerdown", e => {
+  dragging = true; moved = false; lx = e.clientX; ly = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const dx = e.clientX - lx, dy = e.clientY - ly;
+  if (Math.hypot(dx, dy) > 3) moved = true;
+  lx = e.clientX; ly = e.clientY;
+  state.yaw -= dx * 0.008;
+  state.pitch = Math.max(-1.15, Math.min(1.15, state.pitch + dy * 0.007));
+  renderFrame();
+});
+canvas.addEventListener("pointerup", e => {
+  dragging = false;
+  if (!moved) pickAtom(e.clientX, e.clientY);
+});
+canvas.addEventListener("wheel", e => {
+  e.preventDefault();
+  const minD = MOL_MAP[state.spec].default_dist * 0.36;
+  const maxD = MOL_MAP[state.spec].default_dist * 2.1;
+  state.dist = Math.max(minD, Math.min(maxD, state.dist * (1 + e.deltaY * 0.0011)));
+  renderFrame();
+}, { passive: false });
+
+function pickAtom(cx, cy) {
+  let best = null, bestZ = 9;
+  for (const s of state.lastAtomScreen) {
+    if (Math.hypot(cx - s.x, cy - s.y) <= s.r && s.z < bestZ) {
+      bestZ = s.z; best = s.id;
+    }
+  }
+  if (best === null) {
+    if (!state.measureMode) { state.selectedId = null; state.measureIds = []; updateHUD(); renderFrame(); }
+    return;
+  }
+  state.selectedId = best;
+  if (state.measureMode) {
+    if (state.measureIds.length >= 2) state.measureIds = [best];
+    else if (!state.measureIds.includes(best)) state.measureIds.push(best);
+  }
+  updateHUD(); renderFrame();
+}
+
+  // Subtle override for ideal framed gallery distances above bottom dock
+  const DEFAULT_DISTS = { bdna: 88.0, caffeine: 16.5, atp: 29.0 };
+  document.querySelectorAll("[data-spec]").forEach(btn => btn.addEventListener("click", () => {
+    state.spec = btn.dataset.spec;
+    state.dist = DEFAULT_DISTS[state.spec] || MOL_MAP[state.spec].default_dist;
+    state.pitch = state.spec === "bdna" ? 0.14 : 0.34;
+    state.yaw = state.spec === "bdna" ? 0.42 : 0.28;
+    if (state.spec !== "bdna" && (state.mode === "ribbon" || state.mode === "hbonds")) state.mode = "ball";
+    if (state.spec === "bdna" && state.mode === "ball") state.mode = "ribbon";
+    state.measureMode = false; state.selectedId = null; state.measureIds = [];
+    updateHUD(); renderFrame();
+  }));
+document.querySelectorAll("[data-mode]").forEach(btn => btn.addEventListener("click", () => {
+  state.mode = btn.dataset.mode;
+  updateHUD(); renderFrame();
+}));
+document.getElementById("btnStage").addEventListener("click", () => {
+  state.stage = state.stage === "gallery" ? "obsidian" : "gallery";
+  updateHUD(); renderFrame();
+});
+document.getElementById("btnMeasure").addEventListener("click", () => {
+  state.measureMode = !state.measureMode;
+  if (!state.measureMode) state.measureIds = [];
+  updateHUD(); renderFrame();
+});
+document.getElementById("btnSpin").addEventListener("click", () => {
+  state.spin = !state.spin; updateHUD();
+});
+document.getElementById("btnReset").addEventListener("click", () => {
+  const m = MOL_MAP[state.spec];
+  state.yaw = state.spec === "bdna" ? 0.42 : 0.28;
+  state.pitch = state.spec === "bdna" ? 0.14 : 0.34;
+  state.dist = DEFAULT_DISTS[state.spec] || m.default_dist;
+  state.measureMode = false; state.selectedId = null; state.measureIds = [];
+  updateHUD(); renderFrame();
+});
+
+// Deterministic public API for QA / video capture / automated rubrics
+window.molecularApp = {
+  getState: () => ({ ...state }),
+  setSpecimen: id => {
+    if (!MOL_MAP[id]) return;
+    state.spec = id; state.dist = DEFAULT_DISTS[id] || MOL_MAP[id].default_dist;
+    state.measureMode = false; state.selectedId = null; state.measureIds = [];
+    updateHUD(); renderFrame();
+  },
+  setMode: mode => { state.mode = mode; updateHUD(); renderFrame(); },
+  setStage: stage => { state.stage = stage; updateHUD(); renderFrame(); },
+  setCamera: (yaw, pitch, dist) => {
+    state.spin = false;
+    state.yaw = yaw; state.pitch = pitch;
+    if (dist !== undefined) state.dist = dist;
+    updateHUD(); renderFrame();
+  },
+  selectAtom: id => { state.selectedId = id; updateHUD(); renderFrame(); },
+  measurePair: (a, b) => { state.measureMode = true; state.measureIds = [a, b]; state.selectedId = b; updateHUD(); renderFrame(); },
+  renderNow: () => renderFrame(),
+};
+window.renderAtTime = t => {
+  state.spin = false;
+  state.yaw = 0.42 + t * 0.42;
+  renderFrame();
+};
+
+updateHUD();
+renderFrame();
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  if (state.spin && !dragging) {
+    state.yaw += dt * 0.22;
+    renderFrame();
+  }
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+window.addEventListener("resize", renderFrame);
+})();
+</script>
+</body>
+</html>

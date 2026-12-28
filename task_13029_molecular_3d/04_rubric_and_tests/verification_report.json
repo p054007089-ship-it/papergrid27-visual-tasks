@@ -1,0 +1,24 @@
+{
+  "passed": 5,
+  "total": 5,
+  "checks": {
+    "F2_deterministic_exact": true,
+    "F4_clean_mode_hides_hud": true,
+    "F1_zero_console_errors": true,
+    "M1_mode_diff_gt_6": true,
+    "M2_specimen_diff_gt_10": true
+  },
+  "diffs": {
+    "hero_vs_hbonds": 173.07,
+    "hero_vs_cpk": 9.96,
+    "hero_vs_caffeine": 14.91,
+    "caffeine_vs_atp": 171.99
+  },
+  "determinism_sha256_prefix": "fa4aabbd1d7dbeee",
+  "hbond_measured_pair": [
+    275,
+    286,
+    "T-A major"
+  ],
+  "console_errors": []
+}
