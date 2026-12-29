@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AURA NO. 04 — 3D Analog Turntable & Real-Time FFT Console</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #120f0d;
+    color: #f3eadc;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Inter", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  canvas#gl {
+    display: block; width: 100vw; height: 100vh; cursor: grab;
+  }
+  canvas#gl:active { cursor: grabbing; }
+
+  .hud-title {
+    position: fixed; top: 34px; left: 42px; pointer-events: none; z-index: 10;
+  }
+  .hud-eyebrow {
+    font-size: 10.5px; letter-spacing: 0.28em; text-transform: uppercase;
+    color: rgba(218, 178, 114, 0.85); font-weight: 500; margin-bottom: 8px;
+  }
+  .hud-wordmark {
+    font-family: "Georgia", "Times New Roman", serif;
+    font-size: 38px; font-weight: 400; letter-spacing: 0.08em; line-height: 1.0;
+    color: #f6efe3;
+    text-shadow: 0 2px 18px rgba(0,0,0,0.45);
+  }
+  .hud-sub {
+    margin-top: 9px; font-size: 12px; letter-spacing: 0.06em;
+    color: rgba(235, 224, 206, 0.68); font-weight: 400;
+  }
+
+  .hud-telemetry {
+    position: fixed; top: 38px; right: 44px; pointer-events: none; z-index: 10;
+    text-align: right; font-variant-numeric: tabular-nums;
+  }
+  .tel-line {
+    font-size: 10.5px; letter-spacing: 0.20em; text-transform: uppercase;
+    color: rgba(226, 214, 195, 0.64); line-height: 1.8;
+  }
+  .tel-line b {
+    color: rgba(236, 186, 108, 0.94); font-weight: 600;
+  }
+
+  .hud-bar {
+    position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 14px;
+    padding: 8px 18px; border-radius: 999px;
+    background: rgba(22, 18, 15, 0.72);
+    border: 1px solid rgba(218, 178, 114, 0.22);
+    backdrop-filter: blur(12px);
+    z-index: 20; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  body.clean .hud-bar { display: none; }
+  .hud-bar button {
+    background: transparent; border: 1px solid rgba(218, 178, 114, 0.26);
+    color: #efe5d5; padding: 5px 11px; border-radius: 999px; cursor: pointer;
+    font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .hud-bar button.active, .hud-bar button:hover {
+    background: rgba(218, 170, 96, 0.22); border-color: rgba(228, 182, 108, 0.72);
+    color: #ffdfb0;
+  }
+  .hud-bar input[type="range"] {
+    width: 150px; accent-color: #d8a65a; cursor: pointer;
+  }
+  .hud-bar span.tc {
+    font-variant-numeric: tabular-nums; color: rgba(232, 220, 200, 0.75); min-width: 44px;
+  }
+  .hud-caption-clean {
+    position: fixed; bottom: 20px; left: 42px; right: 42px;
+    display: none; justify-content: space-between; align-items: baseline;
+    pointer-events: none; z-index: 10;
+    font-size: 10px; letter-spacing: 0.20em; text-transform: uppercase;
+    color: rgba(232, 220, 200, 0.56);
+  }
+  body.clean .hud-caption-clean { display: flex; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div class="hud-title">
+  <div class="hud-eyebrow">Reference Acoustic Console &middot; 120 BPM &middot; Real FFT</div>
+  <div class="hud-wordmark">AURA NO. 04</div>
+  <div class="hud-sub">Walnut &amp; Brushed Brass &middot; Dual KT88 Triode Stage</div>
+</div>
+
+<div class="hud-telemetry">
+  <div class="tel-line">LOW <b id="tel-low">00%</b> &nbsp;&middot;&nbsp; MID <b id="tel-mid">00%</b> &nbsp;&middot;&nbsp; HIGH <b id="tel-high">00%</b></div>
+  <div class="tel-line">VU L <b id="tel-vl">-20dB</b> &nbsp;&middot;&nbsp; R <b id="tel-vr">-20dB</b> &nbsp;&middot;&nbsp; TC <b id="tel-tc">00:00.0</b></div>
+</div>
+
+<div class="hud-caption-clean">
+  <span>Original Synthesized Stereo Recording &middot; 32-Band Real-Time FFT</span>
+  <span>Aura Acoustics &middot; Reference Edition 04</span>
+</div>
+
+<div class="hud-bar" id="controls">
+  <button id="btn-play">Play</button>
+  <input id="scrubber" type="range" min="0" max="16" step="0.01" value="6.53" />
+  <span class="tc" id="tc-label">06.5s</span>
+  <button id="cam-hero" class="active">Hero</button>
+  <button id="cam-top">Platter</button>
+  <button id="cam-tube">Tubes</button>
+  <button id="pal-btn">Obsidian</button>
+</div>
+
+<audio id="audio" src="../02_input_assets/aura_track.wav" preload="auto"></audio>
+<script src="../02_input_assets/track_fft.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('clean') === '1') document.body.classList.add('clean');
+
+  const canvas = document.getElementById('gl');
+  const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, preserveDrawingBuffer: true });
+  if (!gl) {
+    document.body.innerHTML = '<div style="padding:40px;color:#eee">WebGL2 required.</div>';
+    return;
+  }
+
+  // ---------- MATH HELPERS ----------
+  const M4 = {
+    identity() {
+      const m = new Float32Array(16);
+      m[0]=m[5]=m[10]=m[15]=1;
+      return m;
+    },
+    mul(a, b) {
+      const o = new Float32Array(16);
+      for (let c=0;c<4;c++) for (let r=0;r<4;r++) {
+        o[c*4+r] = a[0*4+r]*b[c*4+0] + a[1*4+r]*b[c*4+1] + a[2*4+r]*b[c*4+2] + a[3*4+r]*b[c*4+3];
+      }
+      return o;
+    },
+    perspective(fovRad, aspect, near, far) {
+      const f = 1/Math.tan(fovRad/2), nf = 1/(near - far);
+      const m = new Float32Array(16);
+      m[0]=f/aspect; m[5]=f; m[10]=(far+near)*nf; m[11]=-1; m[14]=2*far*near*nf;
+      return m;
+    },
+    lookAt(eye, target, up) {
+      const z = norm(sub(eye, target));
+      const x = norm(cross(up, z));
+      const y = cross(z, x);
+      const m = M4.identity();
+      m[0]=x[0]; m[4]=x[1]; m[8]=x[2];
+      m[1]=y[0]; m[5]=y[1]; m[9]=y[2];
+      m[2]=z[0]; m[6]=z[1]; m[10]=z[2];
+      m[12]=-dot(x,eye); m[13]=-dot(y,eye); m[14]=-dot(z,eye);
+      return m;
+    },
+    translate(tx, ty, tz) {
+      const m = M4.identity(); m[12]=tx; m[13]=ty; m[14]=tz; return m;
+    },
+    scale(sx, sy, sz) {
+      const m = M4.identity(); m[0]=sx; m[5]=sy; m[10]=sz; return m;
+    },
+    rotX(a) {
+      const c=Math.cos(a), s=Math.sin(a), m=M4.identity();
+      m[5]=c; m[6]=s; m[9]=-s; m[10]=c; return m;
+    },
+    rotY(a) {
+      const c=Math.cos(a), s=Math.sin(a), m=M4.identity();
+      m[0]=c; m[2]=-s; m[8]=s; m[10]=c; return m;
+    },
+    rotZ(a) {
+      const c=Math.cos(a), s=Math.sin(a), m=M4.identity();
+      m[0]=c; m[1]=s; m[4]=-s; m[5]=c; return m;
+    },
+    compose(tx,ty,tz, rx,ry,rz, sx,sy,sz) {
+      let m = M4.translate(tx,ty,tz);
+      if (ry) m = M4.mul(m, M4.rotY(ry));
+      if (rx) m = M4.mul(m, M4.rotX(rx));
+      if (rz) m = M4.mul(m, M4.rotZ(rz));
+      if (sx !== undefined) m = M4.mul(m, M4.scale(sx, sy ?? sx, sz ?? sx));
+      return m;
+    },
+    normalMat3(m) {
+      // Upper-left 3x3 inverse transpose (handles non-uniform scale cleanly)
+      const a00=m[0],a01=m[1],a02=m[2];
+      const a10=m[4],a11=m[5],a12=m[6];
+      const a20=m[8],a21=m[9],a22=m[10];
+      const b01=a22*a11-a12*a21, b11=-a22*a10+a12*a20, b21=a21*a10-a11*a20;
+      const det = a00*b01 + a01*b11 + a02*b21 || 1;
+      const inv = 1/det;
+      return new Float32Array([
+        b01*inv, b11*inv, b21*inv,
+        (-a22*a01+a02*a21)*inv, (a22*a00-a02*a20)*inv, (-a21*a00+a01*a20)*inv,
+        (a12*a01-a02*a11)*inv, (-a12*a00+a02*a10)*inv, (a11*a00-a01*a10)*inv,
+      ]);
+    }
+  };
+  const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+  const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
+  const norm=(a)=>{ const l=Math.hypot(a[0],a[1],a[2])||1; return [a[0]/l,a[1]/l,a[2]/l]; };
+
+  // ---------- SHADERS ----------
+  const bgVS = `#version 300 es
+  out vec2 vUv;
+  void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    vUv = p;
+    gl_Position = vec4(p * 2.0 - 1.0, 0.9999, 1.0);
+  }`;
+  const bgFS = `#version 300 es
+  precision highp float;
+  in vec2 vUv;
+  uniform float uPalette; // 0 = walnut amber, 1 = obsidian chrome
+  uniform float uTubeGlow;
+  out vec4 fragColor;
+  void main() {
+    vec2 p = vUv - vec2(0.50, 0.44);
+    float d = length(p * vec2(1.05, 1.25));
+    // Match bgFS slightly warmer studio charcoal sweep so tabletop melts seamlessly!
+    vec3 center = mix(vec3(0.145, 0.115, 0.094), vec3(0.085, 0.094, 0.115), uPalette);
+    vec3 edge   = mix(vec3(0.048, 0.039, 0.034), vec3(0.024, 0.028, 0.038), uPalette);
+    vec3 col = mix(center, edge, smoothstep(0.0, 0.92, d));
+    // Soft warm backlight halo behind rear tubes
+    float h = exp(-dot((vUv - vec2(0.48, 0.53)) * vec2(1.5, 2.2), (vUv - vec2(0.48, 0.53)) * vec2(1.5, 2.2)) * 2.5);
+    col += mix(vec3(0.09, 0.048, 0.018), vec3(0.03, 0.055, 0.095), uPalette) * h * (0.55 + 0.55 * uTubeGlow);
+    // Subtle organic grain to kill banding
+    float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    col += n * 0.004;
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  const pbrVS = `#version 300 es
+  layout(location=0) in vec3 aPos;
+  layout(location=1) in vec3 aNor;
+  layout(location=2) in vec2 aUv;
+  uniform mat4 uVP;
+  uniform mat4 uModel;
+  uniform mat3 uNormalMat;
+  out vec3 vWPos;
+  out vec3 vWNor;
+  out vec2 vUv;
+  out vec3 vLPos;
+  void main() {
+    vec4 wp = uModel * vec4(aPos, 1.0);
+    vWPos = wp.xyz;
+    vWNor = normalize(uNormalMat * aNor);
+    vUv = aUv;
+    vLPos = aPos;
+    gl_Position = uVP * wp;
+  }`;
+
+  const pbrFS = `#version 300 es
+  precision highp float;
+  in vec3 vWPos;
+  in vec3 vWNor;
+  in vec2 vUv;
+  in vec3 vLPos;
+
+  uniform vec3 uEye;
+  uniform vec3 uBaseColor;
+  uniform float uMetallic;
+  uniform float uRoughness;
+  uniform int uMatId;
+  uniform float uSpin;
+  uniform float uTubeGlow;
+  uniform float uEmit;
+  uniform vec3 uEmitColor;
+  uniform float uPalette;
+  uniform sampler2D uTex;
+  uniform float uUseTex;
+  uniform float uBarNorm;
+  uniform vec3 uTubeL;
+  uniform vec3 uTubeR;
+  uniform vec3 uStrobePos;
+
+  out vec4 fragColor;
+
+  const float PI = 3.14159265359;
+
+  float hash21(vec2 p) {
+    p = fract(p * vec2(123.34, 456.21));
+    p += dot(p, p + 45.32);
+    return fract(p.x * p.y);
+  }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3.0-2.0*f);
+    return mix(
+      mix(hash21(i), hash21(i+vec2(1,0)), f.x),
+      mix(hash21(i+vec2(0,1)), hash21(i+vec2(1,1)), f.x),
+      f.y
+    );
+  }
+  float fbm(vec2 p) {
+    float s = 0.0, a = 0.5;
+    for (int i=0; i<4; i++) { s += a*noise(p); p *= 2.07; a *= 0.5; }
+    return s;
+  }
+
+  float D_GGX(float NdotH, float r) {
+    float a = max(r*r, 0.0025);
+    float a2 = a*a;
+    float d = NdotH*NdotH*(a2 - 1.0) + 1.0;
+    return a2 / (PI * d * d + 1e-6);
+  }
+  float G_Schlick(float NdotV, float NdotL, float r) {
+    float k = (r + 1.0); k = (k*k) / 8.0;
+    float g1 = NdotV / (NdotV*(1.0-k) + k + 1e-5);
+    float g2 = NdotL / (NdotL*(1.0-k) + k + 1e-5);
+    return g1 * g2;
+  }
+  vec3 F_Schlick(float cosT, vec3 F0) {
+    return F0 + (1.0 - F0) * pow(clamp(1.0 - cosT, 0.0, 1.0), 5.0);
+  }
+
+  // Procedural studio HDRI softbox environment
+  vec3 sampleEnv(vec3 R, float rough) {
+    float y = R.y;
+    vec3 sky = mix(vec3(0.055, 0.044, 0.036), vec3(0.145, 0.125, 0.105), smoothstep(-0.2, 0.85, y));
+    if (uPalette > 0.5) sky = mix(vec3(0.038, 0.042, 0.054), vec3(0.115, 0.130, 0.165), smoothstep(-0.2, 0.85, y));
+
+    float sharp = mix(18.0, 2.0, rough);
+    // Warm overhead-left key strip
+    float box1 = pow(max(0.0, dot(R, normalize(vec3(-0.42, 0.72, 0.55)))), sharp);
+    // Soft right rim strip
+    float box2 = pow(max(0.0, dot(R, normalize(vec3(0.78, 0.42, 0.44)))), sharp * 1.1);
+    // Crisp high zenith kicker
+    float box3 = pow(max(0.0, dot(R, normalize(vec3(0.10, 0.94, -0.32)))), sharp * 1.4);
+    // Subtle dark negative fill band for high-contrast metal sculpting
+    float neg = smoothstep(0.08, 0.40, abs(R.y - 0.16));
+
+    vec3 c1 = mix(vec3(2.35, 2.05, 1.65), vec3(1.95, 2.12, 2.45), uPalette);
+    vec3 c2 = mix(vec3(1.15, 0.88, 0.62), vec3(0.95, 1.25, 1.75), uPalette);
+    vec3 c3 = vec3(1.45, 1.38, 1.28);
+    return sky * mix(0.55, 1.0, neg) + c1*box1 + c2*box2 + c3*box3;
+  }
+
+  vec3 aces(vec3 x) {
+    return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0);
+  }
+
+  void main() {
+    vec3 N = normalize(vWNor);
+    vec3 V = normalize(uEye - vWPos);
+    vec3 albedo = uBaseColor;
+    float rough = uRoughness;
+    float metal = uMetallic;
+    vec3 emit = uEmitColor * uEmit;
+    float ao = 1.0;
+
+    if (uUseTex > 0.5) {
+      vec4 t = texture(uTex, vUv);
+      albedo = t.rgb;
+    }
+
+    // Mat 1: Rich Dark Quarter-Sawn Oiled American Walnut (100% irregular organic FBM fibers — ZERO periodic stripes!)
+    if (uMatId == 1) {
+      vec3 lp = vWPos;
+      float across = abs(N.x) > 0.6 ? lp.z * 1.4 : lp.x * 0.42;
+      float height = abs(N.y) > 0.6 ? lp.z * 2.4 : lp.y * 2.8;
+      float warp = fbm(vec2(across * 1.05, height * 0.85)) * 2.2;
+      float fiberA = fbm(vec2(across * 0.85 + warp * 0.25, height * 7.2 + warp * 1.4));
+      float fiberB = fbm(vec2(across * 2.1, height * 16.5 - warp * 0.6));
+      float pores  = smoothstep(0.66, 0.96, noise(vec2(across * 3.8, height * 42.0)));
+      float grain  = clamp(fiberA * 0.68 + fiberB * 0.32, 0.0, 1.0);
+      vec3 wDark = mix(vec3(0.032, 0.017, 0.010), vec3(0.028, 0.029, 0.034), uPalette);
+      vec3 wMid  = mix(vec3(0.088, 0.046, 0.022), vec3(0.048, 0.050, 0.057), uPalette);
+      vec3 wHi   = mix(vec3(0.132, 0.072, 0.036), vec3(0.068, 0.070, 0.078), uPalette);
+      albedo = mix(wDark, wMid, smoothstep(0.24, 0.78, grain));
+      albedo = mix(albedo, wHi, smoothstep(0.68, 0.95, fiberA) * 0.42);
+      albedo *= (1.0 - pores * 0.32);
+      rough = mix(0.32, 0.50, (1.0 - grain) * 0.55 + pores * 0.45);
+      float gDeriv = (fiberB - 0.5) * 0.016;
+      N = normalize(N + vec3(0.0, gDeriv, gDeriv * 0.2));
+      float edgeY = smoothstep(0.13, 0.24, vWPos.y) * smoothstep(0.73, 0.64, vWPos.y);
+      ao *= mix(0.72, 1.0, edgeY + step(0.69, vWPos.y)*0.22);
+    }
+    // Mat 2: Brushed Dark Anodized Aluminum Deck (subtle micro-brush, zero hard harsh stripes!)
+    else if (uMatId == 2) {
+      float brush = noise(vec2(vWPos.x * 110.0, vWPos.z * 3.5)) * 0.5 + noise(vec2(vWPos.x * 28.0, vWPos.y * 90.0)) * 0.5;
+      albedo *= mix(0.94, 1.06, brush);
+      rough = clamp(rough + (brush - 0.5) * 0.07, 0.16, 0.52);
+    }
+    // Mat 3: Machined Brushed Brass / Champagne Gold
+    else if (uMatId == 3) {
+      float brush = noise(vec2(vLPos.x * 80.0 + vLPos.z * 80.0, vLPos.y * 18.0));
+      albedo *= mix(0.92, 1.08, brush);
+      rough = clamp(rough + (brush - 0.5) * 0.08, 0.12, 0.42);
+    }
+    // Mat 4: 180g Vinyl LP with real radial anisotropic micro-groove sheen!
+    else if (uMatId == 4) {
+      vec2 rel = vWPos.xz - vec2(-0.78, 0.26);
+      float r = length(rel);
+      float ang = atan(rel.y, rel.x) + uSpin;
+      // Track bands (4 tracks separated by smooth glossy run-in gaps)
+      float trackGap = smoothstep(0.008, 0.020, abs(r - 0.58))
+                     * smoothstep(0.008, 0.020, abs(r - 0.78))
+                     * smoothstep(0.008, 0.020, abs(r - 0.96))
+                     * smoothstep(0.41, 0.435, r)
+                     * smoothstep(1.175, 1.135, r);
+      float micro = sin(r * 460.0) * 0.5 + 0.5;
+      float radialBand = mix(0.55, 1.0, trackGap);
+      albedo = vec3(0.015, 0.015, 0.016) * (0.9 + 0.25 * micro * trackGap);
+      // Controlled twin-fan satin groove sheen (ZERO blown-out white hotspot!)
+      vec3 radDir = normalize(vec3(rel.x, 0.0, rel.y));
+      vec3 L1 = normalize(vec3(-0.45, 0.65, 0.58));
+      vec3 L2 = normalize(vec3(0.62, 0.55, -0.52));
+      vec3 H1 = normalize(L1 + V);
+      vec3 H2 = normalize(L2 + V);
+      float aniso1 = pow(1.0 - abs(dot(radDir, H1)), 28.0);
+      float aniso2 = pow(1.0 - abs(dot(radDir, H2)), 36.0);
+      vec3 irid = 0.5 + 0.5 * cos(6.28318 * (r * 3.8 + vec3(0.0, 0.14, 0.28)));
+      vec3 grooveSheen = (aniso1 * vec3(0.88, 0.78, 0.68) + aniso2 * vec3(0.55, 0.62, 0.76))
+                       * (0.65 + 0.35 * irid * 0.22) * radialBand * (0.76 + 0.24 * micro);
+      emit += grooveSheen * 0.24;
+      if (r > 1.135) rough = 0.16;
+      else rough = mix(0.24, 0.42, trackGap * (0.6 + 0.4 * micro));
+      metal = 0.12;
+    }
+    // Mat 5: Crisp Canvas2D Decal (matte non-glare vinyl label / backlit cream VU face)
+    else if (uMatId == 5) {
+      albedo *= 0.62;
+      rough = 0.88;
+      metal = 0.0;
+    }
+    // Mat 9: Studio Architectural Tabletop with real contact shadows + warm tube light spill
+    else if (uMatId == 9) {
+      float sp = noise(vWPos.xz * 12.0) * 0.5 + noise(vWPos.xz * 38.0) * 0.5;
+      float macro = fbm(vWPos.xz * 0.95);
+      vec3 baseA = mix(vec3(0.072, 0.060, 0.052), vec3(0.048, 0.052, 0.062), uPalette);
+      vec3 baseB = mix(vec3(0.105, 0.088, 0.074), vec3(0.068, 0.074, 0.088), uPalette);
+      albedo = mix(baseA, baseB, macro * 0.7 + sp * 0.3);
+      // Soft radial tabletop spotlight falloff
+      float spot = exp(-dot(vWPos.xz * vec2(0.24, 0.30), vWPos.xz * vec2(0.24, 0.30)));
+      albedo *= mix(0.28, 1.35, spot);
+      rough = mix(0.46, 0.68, sp);
+      metal = 0.04;
+      // Ground contact shadow directly beneath walnut plinth (5.60 x 3.90) & 4 feet — deep anchored weight!
+      vec2 q = abs(vWPos.xz) - vec2(2.74, 1.88);
+      float boxDist = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+      float plinthAO = smoothstep(-0.18, 0.92, boxDist);
+      ao *= mix(0.08, 1.0, plinthAO);
+      // Cast soft directional shadow right-rear from overhead-left key
+      vec2 qs = abs(vWPos.xz - vec2(0.45, -0.30)) - vec2(2.78, 1.92);
+      float castDist = length(max(qs, 0.0)) + min(max(qs.x, qs.y), 0.0);
+      ao *= mix(0.28, 1.0, smoothstep(-0.10, 1.25, castDist));
+      // Tight crisp contact AO under 4 isolation feet
+      float fAO = 1.0;
+      fAO *= smoothstep(0.14, 0.46, length(vWPos.xz - vec2(-2.35, 1.56)));
+      fAO *= smoothstep(0.14, 0.46, length(vWPos.xz - vec2( 2.35, 1.56)));
+      fAO *= smoothstep(0.14, 0.46, length(vWPos.xz - vec2(-2.35,-1.56)));
+      fAO *= smoothstep(0.14, 0.46, length(vWPos.xz - vec2( 2.35,-1.56)));
+      ao *= mix(0.06, 1.0, fAO);
+    }
+
+    // Plinth deck contact AO (objects seated flush on deck y = 0.755)
+    if (uMatId == 2 && abs(vWPos.y - 0.755) < 0.03 && N.y > 0.7) {
+      float pd = length(vWPos.xz - vec2(-0.78, 0.26)) - 1.25;
+      ao *= mix(0.28, 1.0, smoothstep(-0.02, 0.24, pd));
+      // Rear meter bridge shadow line
+      ao *= mix(0.35, 1.0, smoothstep(-0.98, -0.68, vWPos.z));
+      // Soft AO around tonearm base
+      ao *= mix(0.35, 1.0, smoothstep(0.14, 0.38, length(vWPos.xz - vec2(0.86, -0.58))));
+      // Soft AO around VU housings
+      vec2 vq1 = abs(vWPos.xz - vec2(1.36, 0.54)) - vec2(0.36, 0.22);
+      ao *= mix(0.40, 1.0, smoothstep(0.0, 0.16, length(max(vq1, 0.0))));
+      vec2 vq2 = abs(vWPos.xz - vec2(2.14, 0.54)) - vec2(0.36, 0.22);
+      ao *= mix(0.40, 1.0, smoothstep(0.0, 0.16, length(max(vq2, 0.0))));
+    }
+
+    // ---------- TRANSLUCENT GLASS (Mat 8: Borosilicate KT88 glass + chrome getter top + diagonal VU glass!) ----------
+    if (uMatId == 8) {
+      float ndv = max(0.0, dot(N, V));
+      float fres = pow(1.0 - ndv, 3.6);
+      vec3 R = reflect(-V, N);
+      vec3 env = sampleEnv(R, 0.025);
+      // Crisp studio softbox specular ribbons on curved glass
+      float specStreak = pow(max(0.0, dot(R, normalize(vec3(-0.52, 0.40, 0.75)))), 48.0) * 1.9
+                       + pow(max(0.0, dot(R, normalize(vec3(0.75, 0.35, 0.52)))), 40.0) * 1.1;
+      // VU flat glass diagonal reflection sheen (when uBarNorm > 0.5)
+      if (uBarNorm > 0.5) {
+        float diag = smoothstep(0.28, 0.52, vUv.x * 0.72 + (1.0 - vUv.y) * 0.65)
+                   * smoothstep(0.86, 0.54, vUv.x * 0.72 + (1.0 - vUv.y) * 0.65);
+        float sheen = diag * 0.24 + pow(1.0 - ndv, 3.0) * 0.16;
+        vec3 col = mix(vec3(0.95, 0.90, 0.84), env, 0.35) * sheen;
+        fragColor = vec4(col, clamp(sheen * 1.05, 0.04, 0.34));
+        return;
+      }
+      // Subtle classic silvered chrome getter flash coating crowning top dome of vacuum tubes (vUv.y > 0.78)
+      float getter = smoothstep(0.76, 0.88, vUv.y);
+      vec3 getterCol = env * 0.72 + vec3(0.22, 0.22, 0.23);
+      // Warm incandescent inner orange bounce radiating softly from heaters
+      float dT = min(length(vWPos - uTubeL), length(vWPos - uTubeR));
+      vec3 warmCore = mix(vec3(1.05, 0.32, 0.04), vec3(0.28, 0.64, 1.0), uPalette) * exp(-dT * 3.1) * (0.28 + 0.44 * uTubeGlow);
+      vec3 glassCol = env * (0.14 + 0.68 * fres) + vec3(specStreak) + warmCore * (0.18 + 0.55 * fres);
+      vec3 col = mix(glassCol, getterCol, getter * 0.78);
+      float alpha = mix(clamp(0.05 + fres * 0.44 + specStreak * 0.36 + warmCore.r * 0.10, 0.05, 0.58), 0.74, getter * 0.85);
+      fragColor = vec4(pow(aces(col), vec3(1.0/2.2)), alpha);
+      return;
+    }
+    // ---------- SMOKED ACRYLIC COVER (Mat 10: dark tinted optical face over 32-band FFT bridge) ----------
+    if (uMatId == 10) {
+      float ndv = max(0.0, dot(N, V));
+      float diag = smoothstep(0.20, 0.48, vUv.x * 0.6 + vUv.y * 0.7) * smoothstep(0.78, 0.50, vUv.x * 0.6 + vUv.y * 0.7);
+      vec3 col = vec3(0.02, 0.015, 0.012) + vec3(0.24, 0.20, 0.16) * (diag * 0.22 + pow(1.0-ndv, 3.5) * 0.18);
+      fragColor = vec4(col, 0.32);
+      return;
+    }
+    // ---------- SOFT VOLUMETRIC TUBE GLOW HALO (Mat 11: additive warm incandescent core aura) ----------
+    if (uMatId == 11) {
+      vec2 p = vUv * 2.0 - 1.0;
+      float r = length(p);
+      float halo = exp(-r * r * 3.6);
+      vec3 hc = mix(vec3(1.0, 0.36, 0.06), vec3(0.32, 0.70, 1.0), uPalette) * halo * (0.48 + 0.42 * uTubeGlow);
+      fragColor = vec4(hc, halo * 0.62);
+      return;
+    }
+
+    // ---------- EMISSIVE / PHOSPHOR (Mat 7) ----------
+    if (uMatId == 7) {
+      vec3 col = emit;
+      fragColor = vec4(pow(aces(col), vec3(1.0/2.2)), 1.0);
+      return;
+    }
+
+    // ---------- COOK-TORRANCE GGX DIRECT LIGHTING ----------
+    vec3 F0 = mix(vec3(0.04), albedo, metal);
+    vec3 Lo = vec3(0.0);
+
+    // Light 0: Warm studio key (front-left high)
+    vec3 lightsDir[3];
+    vec3 lightsCol[3];
+    lightsDir[0] = normalize(vec3(-0.50, 0.72, 0.52));
+    lightsCol[0] = mix(vec3(2.85, 2.48, 2.02), vec3(2.45, 2.62, 2.95), uPalette);
+    // Light 1: Cool fill rim (right-rear)
+    lightsDir[1] = normalize(vec3(0.75, 0.45, -0.48));
+    lightsCol[1] = mix(vec3(0.85, 0.96, 1.18), vec3(1.05, 1.32, 1.85), uPalette);
+    // Light 2: Soft zenith kicker
+    lightsDir[2] = normalize(vec3(0.08, 0.95, 0.25));
+    lightsCol[2] = vec3(0.65, 0.60, 0.54);
+
+    float NdotV = max(dot(N, V), 0.001);
+    for (int i=0; i<3; i++) {
+      vec3 L = lightsDir[i];
+      float NdotL = max(dot(N, L), 0.0);
+      if (NdotL <= 0.0) continue;
+      vec3 H = normalize(L + V);
+      float NdotH = max(dot(N, H), 0.0);
+      float HdotV = max(dot(H, V), 0.0);
+      float D = D_GGX(NdotH, rough);
+      float G = G_Schlick(NdotV, NdotL, rough);
+      vec3 F = F_Schlick(HdotV, F0);
+      vec3 spec = (D * G * F) / (4.0 * NdotV * NdotL + 1e-4);
+      vec3 kd = (1.0 - F) * (1.0 - metal);
+      Lo += (kd * albedo / PI + spec) * lightsCol[i] * NdotL;
+    }
+
+    // Point Lights: Twin Glowing Vacuum Tubes (tightly localized near tube bases — NO giant yellow puddles on VU/deck!)
+    vec3 tubeCol = mix(vec3(1.0, 0.36, 0.06), vec3(0.32, 0.72, 1.0), uPalette) * (0.72 + 0.85 * uTubeGlow);
+    for (int t=0; t<2; t++) {
+      vec3 lp = (t == 0) ? uTubeL : uTubeR;
+      vec3 d = lp - vWPos;
+      float dist = length(d);
+      float atten = exp(-dist * 1.85) / (dist * dist + 0.28);
+      vec3 L = d / max(dist, 1e-4);
+      float NdotL = max(dot(N, L), 0.0);
+      if (NdotL > 0.0 && atten > 0.002) {
+        vec3 H = normalize(L + V);
+        float D = D_GGX(max(dot(N, H), 0.0), max(rough, 0.26));
+        vec3 F = F_Schlick(max(dot(H, V), 0.0), F0);
+        float G = G_Schlick(NdotV, NdotL, rough);
+        vec3 spec = (D * G * F) / (4.0 * NdotV * NdotL + 1e-4);
+        vec3 kd = (1.0 - F) * (1.0 - metal);
+        Lo += (kd * albedo / PI + spec * 0.45) * tubeCol * NdotL * atten;
+      }
+    }
+
+    // Mini Amber Strobe Illuminator (subtle local glint onto platter strobe rim ONLY — ZERO puddle!)
+    {
+      vec3 d = uStrobePos - vWPos;
+      float dist = length(d);
+      float atten = exp(-dist * 4.2) / (dist * dist + 0.16);
+      vec3 L = d / max(dist, 1e-4);
+      float NdotL = max(dot(N, L), 0.0);
+      vec3 sc = mix(vec3(1.0, 0.44, 0.10), vec3(0.42, 0.80, 1.0), uPalette) * 0.28;
+      Lo += (albedo / PI * (1.0 - metal) + F0 * 0.35) * sc * NdotL * atten;
+    }
+
+    // IBL ambient + specular reflection
+    vec3 R = reflect(-V, N);
+    vec3 F_env = F_Schlick(NdotV, F0);
+    vec3 envSpec = sampleEnv(R, rough) * F_env * (1.0 - rough * 0.58);
+    vec3 envDiff = mix(vec3(0.082, 0.068, 0.058), vec3(0.055, 0.065, 0.082), uPalette) * albedo * (1.0 - metal) * 1.15;
+
+    // Subtle warm filmic lift + seamless alpha-faded infinity studio sweep on distant tabletop!
+    vec3 col = (envDiff + envSpec + Lo) * ao + emit;
+    col = aces(col * 1.04);
+    col = pow(col, vec3(1.0 / 2.2));
+    if (uMatId == 9) {
+      float edgeFade = 1.0 - smoothstep(4.2, 11.2, length(vWPos.xz * vec2(0.85, 1.05)));
+      fragColor = vec4(col, edgeFade);
+      return;
+    }
+    fragColor = vec4(col, 1.0);
+  }`;
+
+  function compile(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  function makeProg(vs, fs) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    return p;
+  }
+  const bgProg = makeProg(bgVS, bgFS);
+  const pbrProg = makeProg(pbrVS, pbrFS);
+  const emptyVAO = gl.createVertexArray();
+
+  // ---------- GEOMETRY BUILDERS ----------
+  function makeMesh(pos, nor, uv, idx) {
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const bind = (loc, data, size) => {
+      const b = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, b);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+    };
+    bind(0, pos, 3); bind(1, nor, 3); bind(2, uv, 2);
+    const ib = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    return { vao, count: idx.length };
+  }
+
+  function makeBox(w, h, d) {
+    const hx=w/2, hy=h/2, hz=d/2;
+    const faces = [
+      { n:[0,0,1],  v:[[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]] },
+      { n:[0,0,-1], v:[[hx,-hy,-hz],[-hx,-hy,-hz],[-hx,hy,-hz],[hx,hy,-hz]] },
+      { n:[1,0,0],  v:[[hx,-hy,hz],[hx,-hy,-hz],[hx,hy,-hz],[hx,hy,hz]] },
+      { n:[-1,0,0], v:[[-hx,-hy,-hz],[-hx,-hy,hz],[-hx,hy,hz],[-hx,hy,-hz]] },
+      { n:[0,1,0],  v:[[-hx,hy,hz],[hx,hy,hz],[hx,hy,-hz],[-hx,hy,-hz]] },
+      { n:[0,-1,0], v:[[-hx,-hy,-hz],[hx,-hy,-hz],[hx,-hy,hz],[-hx,-hy,hz]] },
+    ];
+    const pos=[], nor=[], uv=[], idx=[];
+    faces.forEach((f, i) => {
+      const o = i*4;
+      f.v.forEach((p, j) => {
+        pos.push(...p); nor.push(...f.n);
+        uv.push(j===1||j===2 ? 1 : 0, j>=2 ? 0 : 1);
+      });
+      idx.push(o, o+1, o+2, o, o+2, o+3);
+    });
+    return makeMesh(pos, nor, uv, idx);
+  }
+
+  // Smooth chamfered box (beveled edges on all 3 axes via rounded super-prism/extrusion profile)
+  function makeRoundedBox(w, h, d, r=0.04, seg=4) {
+    const pos=[], nor=[], uv=[], idx=[];
+    const nx = seg*2+2, nz = seg*2+2;
+    function pushQuad(a,b,c,e, n) {
+      const o = pos.length/3;
+      [a,b,c,e].forEach((p, j)=>{
+        pos.push(...p); nor.push(...n);
+        uv.push(j===1||j===2?1:0, j>=2?0:1);
+      });
+      idx.push(o,o+1,o+2,o,o+2,o+3);
+    }
+    // Build via lathe-like chamfered box: 3-tier top/mid/bottom rings
+    const hx = w/2 - r, hz = d/2 - r, hy = h/2 - r;
+    const rings = [];
+    const perim = [];
+    const cornerSegs = 6;
+    const corners = [[hx, hz, 0], [-hx, hz, Math.PI/2], [-hx, -hz, Math.PI], [hx, -hz, 3*Math.PI/2]];
+    for (const [cx,cz,a0] of corners) {
+      for (let i=0;i<=cornerSegs;i++) {
+        const a = a0 + (i/cornerSegs)*(Math.PI/2);
+        perim.push([cx + Math.cos(a)*r, cz + Math.sin(a)*r, Math.cos(a), Math.sin(a)]);
+      }
+    }
+    const vLevels = [];
+    for (let j=0;j<=seg;j++) {
+      const phi = -Math.PI/2 + (j/seg)*(Math.PI/2);
+      vLevels.push([ -hy + Math.sin(phi)*r, Math.cos(phi), Math.sin(phi) ]);
+    }
+    for (let j=0;j<=seg;j++) {
+      const phi = (j/seg)*(Math.PI/2);
+      vLevels.push([ hy + Math.sin(phi)*r, Math.cos(phi), Math.sin(phi) ]);
+    }
+    const stride = perim.length;
+    for (let li=0; li<vLevels.length; li++) {
+      const [yv, cr, sr] = vLevels[li];
+      for (let pi=0; pi<stride; pi++) {
+        const [bx, bz, dx, dz] = perim[pi];
+        const px = bx - dx*r + dx*r*cr;
+        const pz = bz - dz*r + dz*r*cr;
+        pos.push(px, yv, pz);
+        const nl = norm([dx*cr, sr, dz*cr]);
+        nor.push(...nl);
+        uv.push(pi/stride, li/(vLevels.length-1));
+      }
+    }
+    for (let li=0; li<vLevels.length-1; li++) {
+      for (let pi=0; pi<stride; pi++) {
+        const a = li*stride + pi;
+        const b = li*stride + ((pi+1)%stride);
+        const c = (li+1)*stride + ((pi+1)%stride);
+        const e = (li+1)*stride + pi;
+        idx.push(a,c,b, a,e,c);
+      }
+    }
+    // Top cap
+    const tc = pos.length/3;
+    pos.push(0, hy+r, 0); nor.push(0,1,0); uv.push(0.5,0.5);
+    const lastRow = (vLevels.length-1)*stride;
+    for (let pi=0; pi<stride; pi++) {
+      const p0 = lastRow+pi, p1 = lastRow+((pi+1)%stride);
+      idx.push(tc, p1, p0);
+    }
+    // Bottom cap
+    const bc = pos.length/3;
+    pos.push(0, -hy-r, 0); nor.push(0,-1,0); uv.push(0.5,0.5);
+    for (let pi=0; pi<stride; pi++) {
+      const p0 = pi, p1 = (pi+1)%stride;
+      idx.push(bc, p0, p1);
+    }
+    return makeMesh(pos, nor, uv, idx);
+  }
+
+  // Smooth cylinder with optional chamfer bevel & optional strobe dimple knurling
+  function makeCylinder(rTop, rBot, h, seg=64, knurl=0, capTop=true, capBot=true) {
+    const pos=[], nor=[], uv=[], idx=[];
+    const hy = h/2;
+    for (let i=0;i<=seg;i++) {
+      const a = (i/seg)*Math.PI*2;
+      const ca=Math.cos(a), sa=Math.sin(a);
+      const km = knurl ? (1.0 + 0.022*Math.sin(a*knurl)) : 1.0;
+      pos.push(ca*rBot*km, -hy, sa*rBot*km);
+      pos.push(ca*rTop*km,  hy, sa*rTop*km);
+      const sl = (rBot-rTop)/h;
+      const kslope = knurl ? 0.35*Math.cos(a*knurl) : 0;
+      const n = norm([ca - sa*kslope, sl, sa + ca*kslope]);
+      nor.push(...n, ...n);
+      uv.push(i/seg, 0, i/seg, 1);
+    }
+    for (let i=0;i<seg;i++) {
+      const a=i*2, b=a+1, c=a+2, d=a+3;
+      idx.push(a,b,d, a,d,c);
+    }
+    if (capTop) {
+      const cIdx = pos.length/3;
+      pos.push(0, hy, 0); nor.push(0,1,0); uv.push(0.5,0.5);
+      const base = pos.length/3;
+      for (let i=0;i<=seg;i++) {
+        const a=(i/seg)*Math.PI*2;
+        pos.push(Math.cos(a)*rTop, hy, Math.sin(a)*rTop);
+        nor.push(0,1,0);
+        uv.push(0.5+0.5*Math.cos(a), 0.5+0.5*Math.sin(a));
+      }
+      for (let i=0;i<seg;i++) idx.push(cIdx, base+i+1, base+i);
+    }
+    if (capBot) {
+      const cIdx = pos.length/3;
+      pos.push(0, -hy, 0); nor.push(0,-1,0); uv.push(0.5,0.5);
+      const base = pos.length/3;
+      for (let i=0;i<=seg;i++) {
+        const a=(i/seg)*Math.PI*2;
+        pos.push(Math.cos(a)*rBot, -hy, Math.sin(a)*rBot);
+        nor.push(0,-1,0);
+        uv.push(0.5+0.5*Math.cos(a), 0.5+0.5*Math.sin(a));
+      }
+      for (let i=0;i<seg;i++) idx.push(cIdx, base+i, base+i+1);
+    }
+    return makeMesh(pos, nor, uv, idx);
+  }
+
+    // Disc for flat decal (record label) facing +Y, upright UV orientation
+  function makeDisc(r, seg=64) {
+    const pos=[0,0,0], nor=[0,1,0], uv=[0.5,0.5], idx=[];
+    for (let i=0;i<=seg;i++) {
+      const a=(i/seg)*Math.PI*2;
+      pos.push(Math.cos(a)*r, 0, Math.sin(a)*r);
+      nor.push(0,1,0);
+      uv.push(0.5 + 0.49*Math.cos(a), 0.5 + 0.49*Math.sin(a));
+    }
+    for (let i=0;i<seg;i++) idx.push(0, i+2, i+1);
+    return makeMesh(pos, nor, uv, idx);
+  }
+
+  // Lathe (for authentic KT88 / 300B glass vacuum tube silhouette!)
+  function makeLathe(pts, seg=48) {
+    const pos=[], nor=[], uv=[], idx=[];
+    for (let j=0;j<pts.length;j++) {
+      const [r, y] = pts[j];
+      const p0 = pts[Math.max(0, j-1)], p1 = pts[Math.min(pts.length-1, j+1)];
+      const dr = p1[0]-p0[0], dy = p1[1]-p0[1];
+      const nr = dy, ny = -dr;
+      for (let i=0;i<=seg;i++) {
+        const a=(i/seg)*Math.PI*2;
+        const ca=Math.cos(a), sa=Math.sin(a);
+        pos.push(ca*r, y, sa*r);
+        const n = norm([ca*nr, ny, sa*nr]);
+        nor.push(...n);
+        uv.push(i/seg, j/(pts.length-1));
+      }
+    }
+    const stride = seg+1;
+    for (let j=0;j<pts.length-1;j++) {
+      for (let i=0;i<seg;i++) {
+        const a=j*stride+i, b=a+1, c=(j+1)*stride+i, d=c+1;
+        idx.push(a,c,d, a,d,b);
+      }
+    }
+    return makeMesh(pos, nor, uv, idx);
+  }
+
+  // Sweep tube along 3D curve (authentic S-shaped tonearm + helical tungsten filaments!)
+  function makeTubeAlong(curvePts, radius, seg=14) {
+    const pos=[], nor=[], uv=[], idx=[];
+    const N = curvePts.length;
+    for (let j=0;j<N;j++) {
+      const p = curvePts[j];
+      const prev = curvePts[Math.max(0,j-1)], next = curvePts[Math.min(N-1,j+1)];
+      const T = norm(sub(next, prev));
+      const ref = Math.abs(T[1]) > 0.9 ? [1,0,0] : [0,1,0];
+      const B = norm(cross(T, ref));
+      const U = cross(B, T);
+      for (let i=0;i<=seg;i++) {
+        const a=(i/seg)*Math.PI*2;
+        const ca=Math.cos(a), sa=Math.sin(a);
+        const n = [U[0]*ca + B[0]*sa, U[1]*ca + B[1]*sa, U[2]*ca + B[2]*sa];
+        pos.push(p[0]+n[0]*radius, p[1]+n[1]*radius, p[2]+n[2]*radius);
+        nor.push(...norm(n));
+        uv.push(i/seg, j/(N-1));
+      }
+    }
+    const stride = seg+1;
+    for (let j=0;j<N-1;j++) {
+      for (let i=0;i<seg;i++) {
+        const a=j*stride+i, b=a+1, c=(j+1)*stride+i, d=c+1;
+        idx.push(a,c,d, a,d,b);
+      }
+    }
+    return makeMesh(pos, nor, uv, idx);
+  }
+
+  function makePlane(w, h) {
+    const hx=w/2, hy=h/2;
+    return makeMesh(
+      [-hx,-hy,0, hx,-hy,0, hx,hy,0, -hx,hy,0],
+      [0,0,1, 0,0,1, 0,0,1, 0,0,1],
+      [0,1, 1,1, 1,0, 0,0],
+      [0,1,2, 0,2,3]
+    );
+  }
+
+  // ---------- TEXTURE HELPERS ----------
+  function makeTexFromCanvas(cnv) {
+    const t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cnv);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  function buildRecordLabelTex() {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
+    const g = c.getContext('2d');
+    const rg = g.createRadialGradient(512,512,30, 512,512,512);
+    rg.addColorStop(0, '#c89b55');
+    rg.addColorStop(0.70, '#9f7032');
+    rg.addColorStop(1, '#68431a');
+    g.fillStyle = rg; g.fillRect(0,0,1024,1024);
+    g.strokeStyle = 'rgba(22,12,6,0.68)'; g.lineWidth = 7;
+    g.beginPath(); g.arc(512,512,446,0,Math.PI*2); g.stroke();
+    g.lineWidth = 4;
+    g.beginPath(); g.arc(512,512,412,0,Math.PI*2); g.stroke();
+    g.beginPath(); g.arc(512,512,170,0,Math.PI*2); g.stroke();
+    g.save();
+    g.beginPath(); g.arc(512,512,446,0,Math.PI*2); g.clip();
+    g.fillStyle = '#18110c'; g.fillRect(0, 628, 1024, 420);
+    g.restore();
+    g.fillStyle = '#140d08'; g.textAlign = 'center';
+    g.font = 'bold 34px "Helvetica Neue", Arial'; g.fillText('SIDE A  ·  33⅓ RPM', 512, 240);
+    g.font = 'bold 116px Georgia, serif'; g.fillText('AURA 04', 512, 396);
+    g.fillStyle = '#e7c482';
+    g.font = 'bold 40px "Helvetica Neue", Arial'; g.fillText('WARM TAPE · 120 BPM', 512, 728);
+    g.font = '500 28px "Helvetica Neue", Arial'; g.fillStyle = 'rgba(231,196,130,0.88)';
+    g.fillText('ORIGINAL SYNTHESIZED PRESSING', 512, 796);
+    g.fillStyle = '#090604'; g.beginPath(); g.arc(512,512,40,0,Math.PI*2); g.fill();
+    return makeTexFromCanvas(c);
+  }
+
+  function buildVUTex(channelLabel) {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 640;
+    const g = c.getContext('2d');
+    const bg = g.createRadialGradient(512, 360, 40, 512, 330, 620);
+    bg.addColorStop(0, '#f3dfb0');
+    bg.addColorStop(0.68, '#d4b47c');
+    bg.addColorStop(1, '#9c7844');
+    g.fillStyle = bg; g.fillRect(0,0,1024,640);
+
+    // Subtle vintage fiber grain
+    g.fillStyle = 'rgba(48,30,14,0.04)';
+    for (let i=0;i<1600;i++) g.fillRect(Math.random()*1024, Math.random()*640, 3, 1);
+
+    const cx = 512, cy = 624, R = 424;
+    const aMin = -Math.PI*0.76, aMax = -Math.PI*0.24;
+    const aZero = aMin + (aMax - aMin) * 0.72;
+    g.strokeStyle = '#150e09'; g.lineWidth = 9;
+    g.beginPath(); g.arc(cx, cy, R, aMin, aZero); g.stroke();
+    g.strokeStyle = '#991b14'; g.lineWidth = 15;
+    g.beginPath(); g.arc(cx, cy, R, aZero, aMax); g.stroke();
+    const marks = [
+      [0.00,'-20'], [0.22,'-10'], [0.40,'-7'], [0.56,'-5'], [0.64,'-3'],
+      [0.72,'0'], [0.81,'+1'], [0.90,'+2'], [1.00,'+3']
+    ];
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    marks.forEach(([t, lbl]) => {
+      const a = aMin + (aMax - aMin)*t;
+      const isRed = t >= 0.72;
+      g.strokeStyle = isRed ? '#991b14' : '#150e09';
+      g.lineWidth = (lbl==='0'||lbl==='-20'||lbl==='+3') ? 9 : 6;
+      g.beginPath();
+      g.moveTo(cx + Math.cos(a)*(R-38), cy + Math.sin(a)*(R-38));
+      g.lineTo(cx + Math.cos(a)*(R+18), cy + Math.sin(a)*(R+18));
+      g.stroke();
+      g.fillStyle = isRed ? '#991b14' : '#150e09';
+      g.font = 'bold 46px "Helvetica Neue", Arial';
+      g.fillText(lbl, cx + Math.cos(a)*(R-92), cy + Math.sin(a)*(R-92));
+    });
+    for (let i=0;i<=24;i++) {
+      const t = i/24;
+      const a = aMin + (aMax - aMin)*t;
+      g.strokeStyle = t >= 0.72 ? '#991b14' : '#2a1d14';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(cx + Math.cos(a)*(R-16), cy + Math.sin(a)*(R-16));
+      g.lineTo(cx + Math.cos(a)*(R+4), cy + Math.sin(a)*(R+4));
+      g.stroke();
+    }
+    g.fillStyle = '#150e09';
+    g.font = 'bold 84px Georgia, serif'; g.fillText('VU', 512, 412);
+    g.font = 'bold 34px "Helvetica Neue", Arial'; g.fillStyle = '#402c1b';
+    g.fillText(channelLabel, 512, 496);
+    // Deep recessed bezel inner drop shadow on all 4 edges so dial sits physically INSIDE housing!
+    const topSh = g.createLinearGradient(0, 0, 0, 96);
+    topSh.addColorStop(0, 'rgba(18,10,5,0.68)'); topSh.addColorStop(1, 'rgba(18,10,5,0)');
+    g.fillStyle = topSh; g.fillRect(0, 0, 1024, 96);
+    const leftSh = g.createLinearGradient(0, 0, 82, 0);
+    leftSh.addColorStop(0, 'rgba(18,10,5,0.52)'); leftSh.addColorStop(1, 'rgba(18,10,5,0)');
+    g.fillStyle = leftSh; g.fillRect(0, 0, 82, 640);
+    const rightSh = g.createLinearGradient(942, 0, 1024, 0);
+    rightSh.addColorStop(0, 'rgba(18,10,5,0)'); rightSh.addColorStop(1, 'rgba(18,10,5,0.44)');
+    g.fillStyle = rightSh; g.fillRect(942, 0, 82, 640);
+    g.strokeStyle = 'rgba(20,12,6,0.58)'; g.lineWidth = 22;
+    g.strokeRect(0,0,1024,640);
+    return makeTexFromCanvas(c);
+  }
+
+  // ---------- BUILD SCENE MESHES ----------
+  const tableMesh     = makePlane(46, 38);
+  const plinthMesh    = makeRoundedBox(5.60, 0.58, 3.88, 0.055, 4);
+  const deckMesh      = makeRoundedBox(5.18, 0.055, 3.46, 0.02, 2);
+  const footBodyMesh  = makeCylinder(0.24, 0.28, 0.12, 36);
+  const footRingMesh  = makeCylinder(0.255, 0.255, 0.036, 36);
+  const platterMesh   = makeCylinder(1.25, 1.26, 0.175, 128, 0); // sleek precision-machined rim
+  const strobeBandMesh = makeCylinder(1.258, 1.262, 0.052, 128, 0);
+  const strobeDotMesh = makeCylinder(0.014, 0.014, 0.012, 10);
+  const platterRim    = makeCylinder(1.22, 1.22, 0.025, 128);
+  const vinylMesh     = makeCylinder(1.18, 1.18, 0.024, 128);
+  const labelMesh     = makeDisc(0.42, 64);
+  const spindleMesh   = makeCylinder(0.022, 0.024, 0.13, 24);
+  const bridgeGlass   = makePlane(2.88, 0.48);
+  const tubeHaloPlane = makePlane(0.62, 0.88);
+  const micaDisc      = makeCylinder(0.165, 0.165, 0.018, 32);
+  const tubeRod       = makeCylinder(0.010, 0.010, 0.68, 12);
+  const glowHeaterRod = makeCylinder(0.024, 0.024, 0.56, 16);
+  const screwPin      = makeCylinder(0.011, 0.011, 0.018, 12);
+  const unitBox       = makeBox(1, 1, 1);
+  const knobMesh      = makeCylinder(0.145, 0.16, 0.14, 64, 0);
+  const knobCapMesh   = makeCylinder(0.115, 0.115, 0.014, 48);
+  const toggleCollar  = makeCylinder(0.055, 0.065, 0.04, 24);
+  const toggleLever   = makeCylinder(0.018, 0.018, 0.13, 18);
+  const jewelLampMesh = makeCylinder(0.036, 0.036, 0.025, 24);
+  const strobeDome    = makeCylinder(0.088, 0.112, 0.14, 36);
+  const strobeCap     = makeCylinder(0.072, 0.088, 0.04, 36);
+  const bridgeHousing = makeRoundedBox(3.16, 0.66, 0.44, 0.035, 3);
+  const bridgeRecess  = makeBox(2.88, 0.48, 0.06);
+  const vuHousing     = makeRoundedBox(0.76, 0.52, 0.26, 0.028, 3);
+  const vuDialPlane   = makePlane(0.64, 0.40);
+  const vuGlassPlane  = makePlane(0.64, 0.40);
+  const vuNeedle      = makeBox(0.010, 0.31, 0.008);
+  const vuPivotPin    = makeCylinder(0.034, 0.034, 0.03, 24);
+
+  // Tonearm assembly
+  const armBaseCollar = makeCylinder(0.23, 0.26, 0.09, 48);
+  const armPillar     = makeCylinder(0.075, 0.095, 0.38, 36);
+  const gimbalRing    = makeCylinder(0.145, 0.145, 0.09, 36);
+  const counterWeight = makeCylinder(0.095, 0.095, 0.20, 36, 36);
+  // Crisp precision flat-height S-curve tonearm tube (horizontal plane y = 1.155, ZERO downward wire sag!)
+  const armPts = [];
+  for (let i=0;i<=32;i++) {
+    const t = i/32;
+    const x = 0.86 + (0.20 - 0.86)*t + Math.sin(t * Math.PI * 1.65) * 0.12;
+    const z = -0.58 + (0.58 + 0.58)*t - Math.sin(t * Math.PI) * 0.05;
+    const y = 1.155;
+    armPts.push([x, y, z]);
+  }
+  const armTubeMesh = makeTubeAlong(armPts, 0.022, 16);
+  // Counterweight shaft extending rear-right
+  const cwPts = [[0.86, 1.155, -0.58], [1.06, 1.155, -0.94]];
+  const cwShaftMesh = makeTubeAlong(cwPts, 0.020, 12);
+
+  // Authentic wide-shouldered flat-top KT88 power tube glass envelope (ZERO pointy bullet tip!)
+  const tubeProfile = [];
+  const rawProf = [
+    [0.195, 0.00], [0.222, 0.04], [0.225, 0.16], [0.258, 0.28], [0.278, 0.42],
+    [0.280, 0.62], [0.278, 0.80], [0.262, 0.90], [0.224, 0.97], [0.162, 1.015],
+    [0.088, 1.032], [0.024, 1.038], [0.002, 1.040]
+  ];
+  for (let i=0;i<rawProf.length-1;i++) {
+    for (let s=0;s<2;s++) {
+      const f = s/2;
+      tubeProfile.push([rawProf[i][0]+(rawProf[i+1][0]-rawProf[i][0])*f, rawProf[i][1]+(rawProf[i+1][1]-rawProf[i][1])*f]);
+    }
+  }
+  tubeProfile.push(rawProf[rawProf.length-1]);
+  const tubeGlassMesh = makeLathe(tubeProfile, 64);
+  const tubeSocketBase = makeCylinder(0.24, 0.26, 0.12, 40);
+  const tubeCollar     = makeCylinder(0.225, 0.225, 0.06, 40);
+  const tubeAnode      = makeBox(0.20, 0.54, 0.10);
+  const tubeTopGetter  = makeCylinder(0.14, 0.16, 0.05, 32);
+  // Twin glowing helical filaments inside each tube
+  function makeHelix(offsetX) {
+    const pts = [];
+    for (let i=0;i<=48;i++) {
+      const t = i/48;
+      const a = t * Math.PI * 10;
+      pts.push([offsetX + Math.cos(a)*0.036, 0.24 + t*0.58, Math.sin(a)*0.036]);
+    }
+    return makeTubeAlong(pts, 0.011, 8);
+  }
+  const filMeshL = makeHelix(-0.078);
+  const filMeshR = makeHelix( 0.078);
+
+  // Strobe dot indicator tower
+  const strobeTower = makeRoundedBox(0.18, 0.22, 0.22, 0.02, 2);
+
+  // Textures
+  const labelTex = buildRecordLabelTex();
+  const vuTexL   = buildVUTex('CHANNEL L');
+  const vuTexR   = buildVUTex('CHANNEL R');
+
+  // ---------- UNIFORM LOCATIONS ----------
+  const bgU = {
+    palette: gl.getUniformLocation(bgProg, 'uPalette'),
+    tubeGlow: gl.getUniformLocation(bgProg, 'uTubeGlow'),
+  };
+  const uNames = ['uVP','uModel','uNormalMat','uEye','uBaseColor','uMetallic','uRoughness','uMatId','uSpin','uTubeGlow','uEmit','uEmitColor','uPalette','uTex','uUseTex','uBarNorm','uTubeL','uTubeR','uStrobePos'];
+  const U = {};
+  uNames.forEach(n => U[n] = gl.getUniformLocation(pbrProg, n));
+
+  function draw(mesh, model, color, metal, rough, matId, extra={}) {
+    gl.bindVertexArray(mesh.vao);
+    gl.uniformMatrix4fv(U.uModel, false, model);
+    gl.uniformMatrix3fv(U.uNormalMat, false, M4.normalMat3(model));
+    gl.uniform3fv(U.uBaseColor, color);
+    gl.uniform1f(U.uMetallic, metal);
+    gl.uniform1f(U.uRoughness, rough);
+    gl.uniform1i(U.uMatId, matId);
+    gl.uniform1f(U.uEmit, extra.emit || 0.0);
+    gl.uniform3fv(U.uEmitColor, extra.emitColor || [0,0,0]);
+    gl.uniform1f(U.uBarNorm, extra.barNorm || 0.0);
+    if (extra.tex) {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, extra.tex);
+      gl.uniform1i(U.uTex, 0);
+      gl.uniform1f(U.uUseTex, 1.0);
+    } else {
+      gl.uniform1f(U.uUseTex, 0.0);
+    }
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_INT, 0);
+  }
+
+  // ---------- STATE ----------
+  const FFT = window.AURA_FFT;
+  const state = {
+    t: parseFloat(params.get('t') || '6.53'),
+    palette: params.get('pal') === 'obsidian' ? 1 : 0,
+    yaw: 0.24,
+    pitch: 0.41,
+    dist: 8.85,
+    target: [0.04, 0.86, -0.04],
+    playing: false,
+  };
+
+  function getFrame(sec) {
+    const t = Math.max(0, Math.min(FFT.duration - 0.001, sec));
+    const exact = t * FFT.fps;
+    const i0 = Math.floor(exact);
+    const i1 = Math.min(FFT.frames.length - 1, i0 + 1);
+    const frac = exact - i0;
+    const a = FFT.frames[i0], b = FFT.frames[i1];
+    const mix = (x,y) => x + (y-x)*frac;
+    const bars = [];
+    for (let k=0;k<32;k++) bars.push(mix(a.bars[k], b.bars[k]));
+    return {
+      low: mix(a.low, b.low),
+      mid: mix(a.mid, b.mid),
+      high: mix(a.high, b.high),
+      rmsL: mix(a.rms_l, b.rms_l),
+      rmsR: mix(a.rms_r, b.rms_r),
+      bars,
+    };
+  }
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.floor(canvas.clientWidth * dpr);
+    const h = Math.floor(canvas.clientHeight * dpr);
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w; canvas.height = h;
+    }
+    gl.viewport(0, 0, canvas.width, canvas.height);
+  }
+
+  // ---------- RENDER ----------
+  function renderFrame() {
+    resize();
+    const fr = getFrame(state.t);
+    const rmsAvg = 0.5 * (fr.rmsL + fr.rmsR);
+    const tubeGlow = Math.max(0.18, Math.min(1.0, 0.30 + fr.low * 1.45 + rmsAvg * 0.55));
+    const spin = state.t * (33.333 / 60) * Math.PI * 2; // Authentic 33⅓ RPM!
+
+    // HUD readout update
+    const subEl = document.querySelector('.hud-sub');
+    if (subEl) subEl.textContent = state.palette
+      ? 'Ebonized Ash & Brushed Chrome · Dual KT88 Triode Stage'
+      : 'Walnut & Brushed Brass · Dual KT88 Triode Stage';
+    document.getElementById('tel-low').textContent  = `${Math.round(fr.low*100).toString().padStart(2,'0')}%`;
+    document.getElementById('tel-mid').textContent  = `${Math.round(fr.mid*100).toString().padStart(2,'0')}%`;
+    document.getElementById('tel-high').textContent = `${Math.round(fr.high*100).toString().padStart(2,'0')}%`;
+    const dbL = Math.max(-20, Math.min(3, Math.round(20*Math.log10(Math.max(0.05, fr.rmsL)) + 4.5)));
+    const dbR = Math.max(-20, Math.min(3, Math.round(20*Math.log10(Math.max(0.05, fr.rmsR)) + 4.5)));
+    document.getElementById('tel-vl').textContent = `${dbL >= 0 ? '+' : ''}${dbL}dB`;
+    document.getElementById('tel-vr').textContent = `${dbR >= 0 ? '+' : ''}${dbR}dB`;
+    document.getElementById('tel-tc').textContent = `00:${state.t.toFixed(1).padStart(4,'0')}`;
+    document.getElementById('tc-label').textContent = `${state.t.toFixed(1)}s`;
+    document.getElementById('scrubber').value = state.t.toFixed(2);
+
+    // Camera
+    const eye = [
+      state.target[0] + Math.sin(state.yaw) * Math.cos(state.pitch) * state.dist,
+      state.target[1] + Math.sin(state.pitch) * state.dist,
+      state.target[2] + Math.cos(state.yaw) * Math.cos(state.pitch) * state.dist,
+    ];
+    const P = M4.perspective(33 * Math.PI/180, canvas.width / canvas.height, 0.1, 60);
+    const V = M4.lookAt(eye, state.target, [0,1,0]);
+    const VP = M4.mul(P, V);
+
+    gl.clearColor(0.02, 0.017, 0.015, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    // 1. Background studio sweep (depthMask false)
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.useProgram(bgProg);
+    gl.uniform1f(bgU.palette, state.palette);
+    gl.uniform1f(bgU.tubeGlow, tubeGlow);
+    gl.bindVertexArray(emptyVAO);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // 2. Opaque 3D PBR pass
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.useProgram(pbrProg);
+    gl.uniformMatrix4fv(U.uVP, false, VP);
+    gl.uniform3fv(U.uEye, eye);
+    gl.uniform1f(U.uSpin, spin);
+    gl.uniform1f(U.uTubeGlow, tubeGlow);
+    gl.uniform1f(U.uPalette, state.palette);
+    gl.uniform3fv(U.uTubeL, [-2.06, 1.38, -1.24]);
+    gl.uniform3fv(U.uTubeR, [ 2.06, 1.38, -1.24]);
+    gl.uniform3fv(U.uStrobePos, [-2.12, 0.90, 0.92]);
+
+    const brass  = state.palette ? [0.76, 0.79, 0.84] : [0.83, 0.65, 0.36];
+    const alum   = state.palette ? [0.22, 0.24, 0.28] : [0.20, 0.19, 0.18];
+    const alumHi = state.palette ? [0.74, 0.77, 0.82] : [0.68, 0.66, 0.63];
+    const matteB = [0.065, 0.064, 0.066];
+    const glowCol = state.palette ? [0.42, 0.80, 1.0] : [1.0, 0.46, 0.12];
+    const glowCore = state.palette ? [0.82, 0.95, 1.0] : [1.0, 0.82, 0.46];
+
+    // Architectural studio tabletop (y = 0, blended smoothly into background sweep!)
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    draw(tableMesh, M4.compose(0, 0, -0.5, -Math.PI/2, 0, 0), [0.1,0.09,0.08], 0.04, 0.55, 9);
+    gl.disable(gl.BLEND);
+
+    // 4 machined dark gunmetal & aged brass isolation feet (grounded flush, zero white bottlecap!)
+    const footDark = [0.032, 0.030, 0.029];
+    const footBrass = state.palette ? [0.46, 0.49, 0.54] : [0.54, 0.40, 0.22];
+    for (const [fx, fz] of [[-2.35, 1.56],[2.35, 1.56],[-2.35,-1.56],[2.35,-1.56]]) {
+      // Slightly lower plinth feet color so front rubber pads stay dark espresso-black, not grey plastic
+      draw(footBodyMesh, M4.translate(fx, 0.06, fz), [0.015, 0.014, 0.014], 0.12, 0.68, 6);
+      draw(footRingMesh, M4.translate(fx, 0.115, fz), [0.36, 0.26, 0.14], 0.88, 0.32, 3);
+    }
+
+    // Walnut plinth (y = 0.13 .. 0.71) + Recessed dark anodized deck (y = 0.70 .. 0.755)
+    draw(plinthMesh, M4.translate(0, 0.42, 0), [0.18,0.10,0.05], 0.05, 0.42, 1);
+    draw(deckMesh,   M4.translate(0, 0.728, 0), alum, 0.86, 0.30, 2);
+
+    // Thin brass accent bezel trim framing top deck
+    const trimCol = brass;
+    draw(unitBox, M4.compose(0, 0.757,  1.725, 0,0,0, 5.20, 0.012, 0.022), trimCol, 0.94, 0.22, 3);
+    draw(unitBox, M4.compose(0, 0.757, -1.725, 0,0,0, 5.20, 0.012, 0.022), trimCol, 0.94, 0.22, 3);
+    draw(unitBox, M4.compose(-2.585, 0.757, 0, 0,0,0, 0.022, 0.012, 3.47), trimCol, 0.94, 0.22, 3);
+    draw(unitBox, M4.compose( 2.585, 0.757, 0, 0,0,0, 0.022, 0.012, 3.47), trimCol, 0.94, 0.22, 3);
+
+    // Turntable Platter + Machined Strobe Dots + Vinyl LP + Upright Label + Spindle
+    const px = -0.78, pz = 0.26;
+    draw(platterMesh, M4.compose(px, 0.855, pz, 0, spin*0.45, 0), alumHi, 0.93, 0.22, 2);
+    draw(strobeBandMesh, M4.translate(px, 0.865, pz), matteB, 0.45, 0.40, 6);
+    for (let sd=0; sd<48; sd++) {
+      const sa = (sd / 48) * Math.PI * 2 + spin * 0.45;
+      draw(strobeDotMesh, M4.compose(px + Math.cos(sa)*1.262, 0.865, pz + Math.sin(sa)*1.262, 0, -sa, Math.PI/2), brass, 0.96, 0.16, 3);
+    }
+    draw(platterRim,  M4.translate(px, 0.942, pz), brass, 0.94, 0.22, 3);
+    draw(vinylMesh,   M4.compose(px, 0.966, pz, 0, -spin, 0), [0.015,0.015,0.016], 0.18, 0.22, 4);
+    draw(labelMesh,   M4.compose(px, 0.980, pz, 0, Math.PI * 0.5 - 0.24 - (spin - 6.53 * (33.333 / 60) * Math.PI * 2), 0), [1,1,1], 0.02, 0.88, 5, { tex: labelTex });
+    draw(spindleMesh, M4.translate(px, 1.035, pz), brass, 0.96, 0.16, 3);
+
+    // Sleek Machined Strobe Lamp Cap (clean minimal recessed amber slit facing platter — ZERO protruding block!)
+    draw(strobeDome, M4.translate(-2.16, 0.825, 0.92), [0.09, 0.085, 0.082], 0.85, 0.30, 2);
+    draw(strobeCap,  M4.translate(-2.16, 0.915, 0.92), [0.62, 0.48, 0.26], 0.92, 0.24, 3);
+
+    // S-Shaped Brushed Aluminum Tonearm + Precision Gimbal + Counterweight + Detailed Headshell
+    draw(armBaseCollar, M4.translate(0.86, 0.80, -0.58), brass, 0.94, 0.24, 3);
+    draw(armPillar,     M4.translate(0.86, 0.97, -0.58), alumHi, 0.92, 0.24, 2);
+    draw(gimbalRing,    M4.translate(0.86, 1.155, -0.58), brass, 0.95, 0.20, 3);
+    draw(armTubeMesh,   M4.identity(), alumHi, 0.96, 0.16, 2);
+    draw(cwShaftMesh,   M4.identity(), alumHi, 0.95, 0.20, 2);
+    draw(counterWeight, M4.compose(1.03, 1.155, -0.89, Math.PI/2, -0.50, 0), brass, 0.94, 0.22, 3);
+    // Detailed angled headshell + brass twin mounting screws + cartridge dropping cleanly onto vinyl groove
+    const microBob = (fr.low - 0.10) * 0.003;
+    const hsM = M4.compose(0.18, 1.11 + microBob, 0.62, 0.05, -0.44, 0);
+    draw(unitBox, M4.mul(hsM, M4.scale(0.105, 0.024, 0.23)), matteB, 0.35, 0.38, 6);
+    draw(screwPin, M4.mul(hsM, M4.translate(-0.028, 0.016, 0.03)), brass, 0.95, 0.20, 3);
+    draw(screwPin, M4.mul(hsM, M4.translate( 0.028, 0.016, 0.03)), brass, 0.95, 0.20, 3);
+    draw(unitBox, M4.mul(hsM, M4.compose(0, -0.052, 0.04, 0,0,0, 0.082, 0.072, 0.14)), [0.08, 0.075, 0.07], 0.45, 0.36, 6);
+    draw(unitBox, M4.mul(hsM, M4.compose(0, -0.088, 0.06, 0,0,0, 0.068, 0.022, 0.11)), brass, 0.94, 0.24, 3);
+    draw(unitBox, M4.mul(hsM, M4.compose(0, -0.108, 0.08, 0,0,0, 0.012, 0.035, 0.012)), alumHi, 0.96, 0.18, 2);
+
+    // Rear Spectrum Meter Bridge Housing (Walnut body + recessed brass bay + 32 real FFT bars!)
+    const bridgeZ = -1.24, bridgeY = 1.085;
+    draw(bridgeHousing, M4.compose(0, bridgeY, bridgeZ, -0.10, 0, 0), [0.18,0.10,0.05], 0.05, 0.40, 1);
+    draw(unitBox, M4.compose(0, bridgeY + 0.01, bridgeZ + 0.215, -0.10, 0, 0, 2.94, 0.52, 0.02), brass, 0.94, 0.22, 3);
+    draw(bridgeRecess, M4.compose(0, bridgeY + 0.01, bridgeZ + 0.212, -0.10, 0, 0), [0.022, 0.020, 0.019], 0.25, 0.55, 6);
+    // 32 real FFT spectrum bars (strictly mapped from fr.bars[0..31], rich amber->orange->crimson peak!)
+    const amberLow  = state.palette ? [0.16, 0.50, 0.92] : [0.95, 0.62, 0.14];
+    const amberMid  = state.palette ? [0.32, 0.76, 1.00] : [0.98, 0.36, 0.05];
+    const amberPeak = state.palette ? [0.80, 0.96, 1.00] : [0.88, 0.16, 0.04];
+    for (let i=0;i<32;i++) {
+      const raw = fr.bars[i] || 0;
+      const lvl = Math.max(0.06, Math.min(1.0, Math.pow(raw * 2.55, 0.56)));
+      const bx = -1.36 + (i / 31) * 2.72;
+      draw(unitBox, M4.compose(bx, bridgeY + 0.01, bridgeZ + 0.242, -0.10, 0, 0, 0.054, 0.43, 0.012), [0.040,0.032,0.026], 0.2, 0.65, 6);
+      const segs = 12;
+      const litSegs = Math.max(1, Math.round(lvl * segs));
+      for (let s=0; s<litSegs; s++) {
+        const f = s / (segs - 1);
+        const sy = (bridgeY - 0.195) + f * 0.39;
+        const sc = f < 0.65
+          ? amberLow.map((v,ci)=> v + (amberMid[ci]-v)*(f/0.65))
+          : amberMid.map((v,ci)=> v + (amberPeak[ci]-v)*((f-0.65)/0.35));
+        draw(unitBox, M4.compose(bx, sy, bridgeZ + 0.252, -0.10, 0, 0, 0.048, 0.025, 0.016), sc, 0, 0.2, 7, { emit: 0.72 + f * 0.48, emitColor: sc });
+      }
+    }
+
+    // Twin Analog VU Meters (angled back 28° for razor-sharp hero readability!)
+    const vuList = [
+      { x: 1.36, tex: vuTexL, rms: fr.rmsL },
+      { x: 2.14, tex: vuTexR, rms: fr.rmsR },
+    ];
+    for (const vu of vuList) {
+      const mBase = M4.compose(vu.x, 0.99, 0.50, -0.44, 0, 0);
+      draw(vuHousing, mBase, [0.14, 0.11, 0.08], 0.25, 0.36, 1);
+      // Brushed brass front bezel rim
+      draw(unitBox, M4.mul(mBase, M4.compose(0, 0, 0.128, 0,0,0, 0.68, 0.44, 0.016)), brass, 0.95, 0.20, 3);
+      // Warm backlit cream dial face (emissive softly boosted so markings glow warmly!)
+      draw(vuDialPlane, M4.mul(mBase, M4.translate(0, 0, 0.138)), [1,1,1], 0.02, 0.72, 5, { tex: vu.tex, emit: 0.0 });
+      // Physical pivoting needle + subtle cast needle drop shadow on dial paper!
+      const normV = Math.max(0, Math.min(1, vu.rms * 1.15));
+      const ang = (0.76 - normV * 1.40);
+      const nShad = M4.mul(mBase, M4.compose(0.012, -0.180, 0.141, 0, 0, ang));
+      draw(vuNeedle, M4.mul(nShad, M4.translate(0, 0.15, 0)), [0.22, 0.16, 0.10], 0.0, 0.9, 6);
+      const nPivot = M4.mul(mBase, M4.compose(0, -0.175, 0.149, 0, 0, ang));
+      draw(vuNeedle, M4.mul(nPivot, M4.translate(0, 0.15, 0)), [0.04, 0.03, 0.02], 0.2, 0.4, 6);
+      draw(vuPivotPin, M4.mul(mBase, M4.compose(0, -0.175, 0.153, Math.PI/2, 0, 0)), brass, 0.94, 0.22, 3);
+    }
+
+    // 3 Machined Knurled Brass Rotary Controls (slender hairline brass indicator!) + Power Toggle
+    [1.16, 1.66, 2.16].forEach((kx, idx) => {
+      draw(knobMesh, M4.translate(kx, 0.825, 1.24), [0.58, 0.44, 0.24], 0.93, 0.26, 3);
+      draw(knobCapMesh, M4.translate(kx, 0.900, 1.24), alum, 0.88, 0.30, 2);
+      const indA = -0.6 + idx * 0.55 + fr.low * 0.08;
+      draw(unitBox, M4.compose(kx + Math.sin(indA)*0.072, 0.909, 1.24 - Math.cos(indA)*0.072, 0, -indA, 0, 0.008, 0.005, 0.042), brass, 0.95, 0.22, 3);
+    });
+    // Clean metallic power toggle + dark-rimmed amber pilot bezel (NO floating white pill!)
+    draw(toggleCollar,  M4.translate(0.76, 0.775, 1.24), brass, 0.94, 0.24, 3);
+    draw(toggleLever,   M4.compose(0.76, 0.835, 1.24, -0.32, 0, 0), alumHi, 0.96, 0.18, 2);
+    draw(jewelLampMesh, M4.translate(0.56, 0.768, 1.24), [0.85, 0.36, 0.08], 0, 0.2, 7, { emit: 0.95 + tubeGlow * 0.45, emitColor: state.palette ? [0.35,0.75,1.0] : [0.95, 0.36, 0.06] });
+
+    // Twin Classic KT88 Vacuum Tube Internals (socket, brass collar, twin mica spacers, support rods, anode, glowing cathode heater rods!)
+    for (const tx of [-2.06, 2.06]) {
+      const tz = -1.24;
+      draw(tubeSocketBase, M4.translate(tx, 0.815, tz), [0.045, 0.043, 0.044], 0.22, 0.52, 6);
+      draw(tubeCollar,     M4.translate(tx, 0.885, tz), [0.68, 0.52, 0.28], 0.95, 0.22, 3);
+      draw(tubeAnode,      M4.translate(tx, 1.25,  tz), [0.08, 0.08, 0.09], 0.80, 0.48, 2);
+      draw(micaDisc,       M4.translate(tx, 0.96,  tz), [0.24, 0.23, 0.21], 0.15, 0.70, 6);
+      draw(micaDisc,       M4.translate(tx, 1.54,  tz), [0.24, 0.23, 0.21], 0.15, 0.70, 6);
+      draw(tubeRod,        M4.translate(tx - 0.125, 1.25, tz), alumHi, 0.95, 0.22, 2);
+      draw(tubeRod,        M4.translate(tx + 0.125, 1.25, tz), alumHi, 0.95, 0.22, 2);
+    // Check heater rods slightly warmer rich orange-amber (not pale yellow bars!)
+      const filPow = 1.15 + tubeGlow * 1.15;
+      draw(glowHeaterRod,  M4.translate(tx - 0.048, 1.24, tz + 0.055), [1.0, 0.36, 0.05], 0, 0.1, 7, { emit: filPow, emitColor: state.palette ? [0.36,0.78,1.0] : [1.0, 0.34, 0.04] });
+      draw(glowHeaterRod,  M4.translate(tx + 0.048, 1.24, tz + 0.055), [1.0, 0.26, 0.03], 0, 0.1, 7, { emit: filPow * 0.88, emitColor: state.palette ? [0.24,0.62,1.0] : [1.0, 0.24, 0.03] });
+    }
+
+    // 3. Translucent & Additive Glow Pass (soft tube orange core aura, clear glass envelopes, smoked FFT acrylic, glossy VU glass!)
+    gl.enable(gl.BLEND);
+    gl.depthMask(false);
+    // Soft additive orange-red glow halo centered behind/inside each tube
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    for (const tx of [-2.06, 2.06]) {
+      draw(tubeHaloPlane, M4.compose(tx, 1.28, -1.24, 0, state.yaw, 0), [1,1,1], 0, 0, 11);
+    }
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.CULL_FACE);
+    gl.cullFace(gl.BACK);
+    // Classic flat-top KT88 borosilicate glass bulbs with silvered getter mirror top!
+    for (const tx of [-2.06, 2.06]) {
+      draw(tubeGlassMesh, M4.translate(tx, 0.86, -1.24), [1,1,1], 0.05, 0.03, 8);
+    }
+    gl.disable(gl.CULL_FACE);
+    // Dark smoked acrylic cover over 32-band FFT spectrum bridge
+    draw(bridgeGlass, M4.compose(0, bridgeY + 0.01, bridgeZ + 0.264, -0.10, 0, 0), [1,1,1], 0, 0, 10);
+    // Glossy diagonal glass sheen over both VU meters (uBarNorm=1 signals VU diagonal reflection)
+    for (const vu of vuList) {
+      const mBase = M4.compose(vu.x, 0.99, 0.50, -0.44, 0, 0);
+      draw(vuGlassPlane, M4.mul(mBase, M4.translate(0, 0, 0.165)), [1,1,1], 0.05, 0.04, 8, { barNorm: 1.0 });
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  // ---------- INTERACTION & DETERMINISTIC HOOK ----------
+  let dragging = false, lx = 0, ly = 0;
+  canvas.addEventListener('pointerdown', e => { dragging = true; lx = e.clientX; ly = e.clientY; });
+  window.addEventListener('pointerup', () => dragging = false);
+  window.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    state.yaw -= (e.clientX - lx) * 0.006;
+    state.pitch = Math.max(0.14, Math.min(1.22, state.pitch + (e.clientY - ly) * 0.005));
+    lx = e.clientX; ly = e.clientY;
+    renderFrame();
+  });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    state.dist = Math.max(3.6, Math.min(9.5, state.dist + e.deltaY * 0.004));
+    renderFrame();
+  }, { passive: false });
+
+  const audio = document.getElementById('audio');
+  const btnPlay = document.getElementById('btn-play');
+  btnPlay.addEventListener('click', () => {
+    if (audio.paused) { audio.currentTime = state.t; audio.play().catch(()=>{}); state.playing = true; btnPlay.textContent = 'Pause'; tick(); }
+    else { audio.pause(); state.playing = false; btnPlay.textContent = 'Play'; }
+  });
+  document.getElementById('scrubber').addEventListener('input', e => {
+    state.t = parseFloat(e.target.value);
+    if (!audio.paused) audio.currentTime = state.t;
+    renderFrame();
+  });
+  const setCam = (id, yaw, pitch, dist, tgt) => {
+    document.querySelectorAll('#cam-hero,#cam-top,#cam-tube').forEach(b=>b.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    state.yaw = yaw; state.pitch = pitch; state.dist = dist; state.target = tgt;
+    renderFrame();
+  };
+  document.getElementById('cam-hero').onclick = () => setCam('cam-hero', 0.24, 0.41, 8.85, [0.04, 0.86, -0.04]);
+  document.getElementById('cam-top').onclick  = () => setCam('cam-top', -0.18, 1.05, 5.10, [-0.50, 0.86, 0.20]);
+  document.getElementById('cam-tube').onclick = () => setCam('cam-tube', -0.58, 0.26, 4.10, [-0.85, 1.18, -1.15]);
+  document.getElementById('pal-btn').onclick  = (e) => {
+    state.palette = state.palette ? 0 : 1;
+    e.target.textContent = state.palette ? 'Walnut' : 'Obsidian';
+    renderFrame();
+  };
+
+  function tick() {
+    if (!state.playing) return;
+    state.t = audio.currentTime % FFT.duration;
+    renderFrame();
+    requestAnimationFrame(tick);
+  }
+
+  const cineEnabledDefault = params.get('cine') === '1';
+  let cineMode = cineEnabledDefault;
+
+  function ss(x) {
+    const c = Math.max(0, Math.min(1, x));
+    return c * c * (3 - 2 * c);
+  }
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function applyCineCamera(sec) {
+    // 4-act smooth studio dolly choreography synced to 16.0s track
+    const keys = [
+      { t: 0.0,  yaw:  0.42, pitch: 0.35, dist: 9.25, tx:  0.06, ty: 0.85, tz: -0.04 },
+      { t: 4.0,  yaw:  0.22, pitch: 0.41, dist: 8.75, tx:  0.02, ty: 0.86, tz: -0.04 },
+      { t: 8.2,  yaw: -0.20, pitch: 0.56, dist: 7.45, tx: -0.22, ty: 0.90, tz:  0.06 },
+      { t: 12.2, yaw:  0.34, pitch: 0.35, dist: 7.95, tx:  0.22, ty: 0.90, tz: -0.04 },
+      { t: 16.0, yaw:  0.24, pitch: 0.41, dist: 8.85, tx:  0.04, ty: 0.86, tz: -0.04 },
+    ];
+    const t = Math.max(0, Math.min(16.0, sec));
+    let k0 = keys[0], k1 = keys[keys.length - 1];
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (t >= keys[i].t && t <= keys[i + 1].t) { k0 = keys[i]; k1 = keys[i + 1]; break; }
+    }
+    const f = ss((t - k0.t) / Math.max(0.001, k1.t - k0.t));
+    state.yaw = lerp(k0.yaw, k1.yaw, f);
+    state.pitch = lerp(k0.pitch, k1.pitch, f);
+    state.dist = lerp(k0.dist, k1.dist, f);
+    state.target = [lerp(k0.tx, k1.tx, f), lerp(k0.ty, k1.ty, f), lerp(k0.tz, k1.tz, f)];
+  }
+
+  window.renderAtTime = (sec) => {
+    state.t = sec;
+    if (cineMode) applyCineCamera(sec);
+    renderFrame();
+    return true;
+  };
+  window.setAuraCine = (on) => { cineMode = !!on; if (cineMode) applyCineCamera(state.t); renderFrame(); };
+  window.setAuraView = (opts={}) => {
+    cineMode = false;
+    if (opts.yaw !== undefined) state.yaw = opts.yaw;
+    if (opts.pitch !== undefined) state.pitch = opts.pitch;
+    if (opts.dist !== undefined) state.dist = opts.dist;
+    if (opts.target) state.target = opts.target;
+    if (opts.palette !== undefined) state.palette = opts.palette;
+    renderFrame();
+  };
+
+  window.addEventListener('resize', renderFrame);
+  if (cineMode) applyCineCamera(state.t);
+  renderFrame();
+})();
+</script>
+</body>
+</html>
