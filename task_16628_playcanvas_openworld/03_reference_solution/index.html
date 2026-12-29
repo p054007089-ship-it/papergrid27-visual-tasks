@@ -1,0 +1,1100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CINDER &amp; TIDE — PlayCanvas 3D Open-World Explorer</title>
+<style>
+  :root {
+    --terra: #c95632;
+    --gold: #c9922c;
+    --ink: #1a212a;
+    --ink-soft: rgba(26, 33, 42, 0.68);
+    --paper: rgba(250, 245, 236, 0.88);
+    --teal: #178798;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #87b4cc; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Inter", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #application-canvas { display: block; width: 100vw; height: 100vh; }
+
+  body.mode-title .hud-tl, body.mode-title .hud-tr, body.mode-title .compass-wrap,
+  body.mode-title .minimap-wrap, body.mode-title .hud-bottom, body.mode-title .toast { opacity: 0; pointer-events: none; }
+  body.mode-complete .hud-bottom, body.mode-complete .compass-wrap, body.mode-complete .prompt-pill, body.mode-complete .toast, body.mode-complete .minimap-wrap { opacity: 0; pointer-events: none; transition: none; }
+  .hud-tl, .hud-tr, .compass-wrap, .minimap-wrap, .hud-bottom { transition: opacity 0.2s; }
+
+  /* Top-Left Landmark Card */
+  .hud-tl {
+    position: fixed; top: 20px; left: 24px; z-index: 12; pointer-events: none;
+    background: var(--paper); border-top: 2px solid var(--terra);
+    padding: 9px 15px; backdrop-filter: blur(10px);
+    box-shadow: 0 4px 18px rgba(18, 28, 40, 0.14);
+  }
+  .eyebrow { font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--terra); font-weight: 700; }
+  .brand { font-size: 18px; font-weight: 800; letter-spacing: 0.14em; color: var(--ink); line-height: 1.15; }
+  .subline { margin-top: 3px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; color: #364556; }
+
+  /* Top-Center Compass Strip */
+  .compass-wrap {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 12; pointer-events: none;
+    width: 300px; height: 34px; background: var(--paper); border-top: 2px solid var(--ink);
+    backdrop-filter: blur(10px); overflow: hidden; box-shadow: 0 4px 14px rgba(18, 28, 40, 0.12);
+  }
+  .compass-center { position: absolute; left: 50%; top: 0; width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 7px solid var(--terra); transform: translateX(-50%); z-index: 2; }
+  .compass-track { position: relative; width: 100%; height: 100%; font-size: 10px; font-weight: 800; letter-spacing: 0.1em; color: var(--ink); }
+  .c-mark { position: absolute; top: 12px; transform: translateX(-50%); white-space: nowrap; }
+  .c-pin { position: absolute; top: 14px; width: 8px; height: 8px; background: #e09e24; border: 1.5px solid #1a212a; transform: translateX(-50%) rotate(45deg); }
+  .c-pin.lit { background: #19a67a; }
+
+  /* Top-Right Stats */
+  .hud-tr {
+    position: fixed; top: 20px; right: 24px; z-index: 12; pointer-events: none;
+    display: flex; gap: 15px; padding: 9px 16px; background: var(--paper);
+    border-top: 2px solid var(--ink); backdrop-filter: blur(10px); font-variant-numeric: tabular-nums;
+    box-shadow: 0 4px 18px rgba(18, 28, 40, 0.14);
+  }
+  .stat { text-align: right; }
+  .stat-k { font-size: 8.5px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-soft); font-weight: 700; }
+  .stat-v { font-size: 16px; font-weight: 800; color: var(--ink); line-height: 1.15; }
+  .stat-v.gold { color: #b57712; }
+  .stat-v.teal { color: var(--teal); }
+
+  /* Bottom-Right Minimap */
+  .minimap-wrap {
+    position: fixed; right: 24px; bottom: 20px; z-index: 12; pointer-events: none;
+    width: 132px; height: 132px; border-radius: 50%;
+    background: rgba(20, 62, 86, 0.90); border: 2px solid rgba(250, 245, 236, 0.85);
+    box-shadow: 0 6px 22px rgba(10, 20, 32, 0.30); overflow: hidden;
+  }
+  .minimap-wrap.hidden { opacity: 0; }
+  .minimap-lbl {
+    position: absolute; bottom: 8px; left: 0; right: 0; text-align: center;
+    font-size: 7.5px; letter-spacing: 0.16em; text-transform: uppercase; color: rgba(250, 245, 236, 0.88); font-weight: 700;
+  }
+
+  /* Toast & Interact Prompt */
+  .toast {
+    position: fixed; top: 68px; left: 50%; transform: translateX(-50%); z-index: 15; pointer-events: none;
+    background: rgba(24, 30, 38, 0.88); color: #faf5ec; padding: 8px 18px;
+    border-left: 3px solid #e5a93c; font-size: 11px; letter-spacing: 0.08em;
+    opacity: 0; transition: opacity 0.24s; max-width: 520px; text-align: center; backdrop-filter: blur(8px);
+  }
+  .toast.show { opacity: 1; }
+  .prompt-pill {
+    position: fixed; bottom: 62px; left: 50%; transform: translateX(-50%); z-index: 14; pointer-events: none;
+    background: rgba(250, 245, 236, 0.94); color: var(--ink); border: 1.5px solid var(--terra);
+    padding: 7px 16px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+    opacity: 0; transition: none; box-shadow: 0 4px 16px rgba(10, 20, 30, 0.22);
+  }
+  .prompt-pill.show { opacity: 1; }
+
+  /* Bottom Controls Strip */
+  .hud-bottom {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 12; pointer-events: none;
+    display: flex; gap: 12px; padding: 6px 15px; background: rgba(20, 26, 34, 0.82);
+    color: rgba(248, 244, 236, 0.92); font-size: 9.5px; letter-spacing: 0.13em; text-transform: uppercase;
+    white-space: nowrap; backdrop-filter: blur(8px);
+  }
+  .hud-bottom kbd { font-family: inherit; font-weight: 700; color: #fff; border: 1px solid rgba(255,255,255,0.34); padding: 1px 5px; margin-right: 3px; font-size: 9px; }
+
+  /* Title / Complete Overlay */
+  .banner {
+    position: fixed; inset: 0; z-index: 30; display: flex; justify-content: space-between; align-items: flex-end;
+    padding: 0 44px 34px; gap: 28px;
+    background: linear-gradient(to top, rgba(16, 22, 30, 0.90) 0%, rgba(16, 22, 30, 0.56) 20%, rgba(16, 22, 30, 0.0) 44%);
+    color: #faf5ec;
+  }
+  .banner.hidden { opacity: 0; pointer-events: none; }
+  .b-copy { max-width: 780px; }
+  .b-kicker { font-size: 10px; letter-spacing: 0.26em; text-transform: uppercase; color: #f2be6b; font-weight: 700; margin-bottom: 5px; }
+  .b-title { font-family: Georgia, "Times New Roman", serif; font-size: clamp(28px, 3.6vw, 44px); font-weight: 400; letter-spacing: 0.08em; line-height: 1.06; margin-bottom: 8px; white-space: nowrap; }
+  .b-sub { font-size: 13px; color: rgba(244, 238, 226, 0.88); line-height: 1.5; }
+  .cta {
+    cursor: pointer; background: var(--terra); color: #fff; border: none;
+    padding: 13px 30px; font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+    white-space: nowrap; transition: background 0.14s, transform 0.14s;
+  }
+  .cta:hover { background: #e06a44; transform: translateY(-1px); }
+</style>
+</head>
+<body class="mode-title">
+<canvas id="application-canvas"></canvas>
+
+<div class="hud-tl">
+  <div class="eyebrow" id="hud-tod">Golden Hour &middot; Aegean Archipelago</div>
+  <div class="brand">CINDER &amp; TIDE</div>
+  <div class="subline" id="hud-biome">Wayfarer's Camp &middot; Hub</div>
+</div>
+
+<div class="compass-wrap"><div class="compass-center"></div><div class="compass-track" id="compass"></div></div>
+
+<div class="hud-tr">
+  <div class="stat"><div class="stat-k">Relics</div><div class="stat-v gold" id="st-relics">0/4</div></div>
+  <div class="stat"><div class="stat-k">Shards</div><div class="stat-v teal" id="st-shards">0/8</div></div>
+  <div class="stat"><div class="stat-k">Places</div><div class="stat-v" id="st-places">1/5</div></div>
+  <div class="stat"><div class="stat-k">Time</div><div class="stat-v" id="st-time">00:00</div></div>
+</div>
+
+<div class="toast" id="toast"></div>
+<div class="prompt-pill" id="prompt">Press E &middot; Ignite Wayfinder Relic</div>
+
+<div class="minimap-wrap" id="minimap-wrap">
+  <svg viewBox="-64 -64 128 128" width="132" height="132" id="minimap">
+    <circle cx="0" cy="0" r="18" fill="#d9c69e" fill-opacity="0.9"/>
+    <circle cx="0" cy="-38" r="14" fill="#d8cbb0" fill-opacity="0.92"/>
+    <circle cx="38" cy="2" r="13.5" fill="#d9c9a8" fill-opacity="0.92"/>
+    <circle cx="2" cy="36" r="15" fill="#bf855c" fill-opacity="0.92"/>
+    <circle cx="-36" cy="-2" r="14.5" fill="#8ca261" fill-opacity="0.92"/>
+    <path d="M0 -10 L0 -32 M10 0 L32 2 M1 10 L2 28 M-10 0 L-28 -2" stroke="#efe4cc" stroke-width="4.2" stroke-linecap="round"/>
+    <g id="mm-shards"></g>
+    <g id="mm-relics"></g>
+    <g id="mm-player"><polygon points="0,-5 3.6,4 0,2 -3.6,4" fill="#c95632" stroke="#fff" stroke-width="1"/></g>
+  </svg>
+  <div class="minimap-lbl">N &uarr; MAP</div>
+</div>
+
+<div class="hud-bottom">
+  <span><kbd>WASD</kbd>Explore</span>
+  <span><kbd>Shift</kbd>Sprint</span>
+  <span><kbd>Space</kbd>Jump</span>
+  <span><kbd>Q/E</kbd>Orbit</span>
+  <span><kbd>F</kbd>Ignite</span>
+  <span><kbd>T</kbd>Sky</span>
+  <span><kbd>M</kbd>Map</span>
+  <span><kbd>R</kbd>Reset</span>
+</div>
+
+<div class="banner" id="overlay">
+  <div class="b-copy">
+    <div class="b-kicker" id="ov-kicker">PlayCanvas 2.25.0 &middot; Seamless 140m Archipelago &middot; 4 Biomes</div>
+    <div class="b-title" id="ov-title">CINDER &amp; TIDE</div>
+    <div class="b-sub" id="ov-sub">Roam a sun-washed volcanic archipelago in any order. Follow the stone causeways from Wayfarer's Camp to the Sun-Dial Lighthouse, Sunken Archway Pier, Basalt Standing Stones, and Terraced Olive Ruins. Gather wind-chime shards and ignite all four ancient Wayfinder Relics.</div>
+  </div>
+  <button class="cta" id="btn-start">Begin Voyage</button>
+</div>
+
+<script src="../02_input_assets/playcanvas.min.js"></script>
+<script src="../02_input_assets/world_manifest.js"></script>
+<script>
+(() => {
+  'use strict';
+  const W = window.CINDER_WORLD;
+  const canvas = document.getElementById('application-canvas');
+
+  // ---------- TERRAIN HEIGHTFIELD MATH (shared by mesh, physics & props!) ----------
+  function gauss(x, z, cx, cz, rx, rz, h) {
+    const dx = (x - cx) / rx, dz = (z - cz) / rz;
+    return h * Math.exp(-(dx * dx + dz * dz));
+  }
+  function segDist(px, pz, x1, z1, x2, z2) {
+    const vx = x2 - x1, vz = z2 - z1;
+    const l2 = vx * vx + vz * vz;
+    let t = l2 > 0 ? ((px - x1) * vx + (pz - z1) * vz) / l2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(px - (x1 + t * vx), pz - (z1 + t * vz));
+  }
+  function terrainY(x, z) {
+    let h = -2.2;
+    // 5 main archipelago islands with flat summit pads for architectural landmarks
+    h = Math.max(h, -2.2 + gauss(x, z, 0, 0, 17.5, 16.5, 3.85));         // Central Hub (~1.65m)
+    h = Math.max(h, -2.2 + gauss(x, z, 0, -38, 15.5, 15.0, 6.2));        // North Ridge (~4.0m)
+    h = Math.max(h, -2.2 + gauss(x, z, 38, 2, 13.5, 12.8, 3.1));         // East Cove (~0.9m)
+    h = Math.max(h, -2.2 + gauss(x, z, 2, 36, 16.0, 14.5, 5.1));         // South Mesa (~2.9m)
+    h = Math.max(h, -2.2 + gauss(x, z, -36, -2, 16.5, 15.2, 4.4));       // West Ruins (~2.2m)
+    // Natural rocky sea-stacks framing outer silhouette
+    h = Math.max(h, -2.2 + gauss(x, z, -24, -26, 7.5, 7.0, 4.4));
+    h = Math.max(h, -2.2 + gauss(x, z,  27, -28, 7.0, 6.5, 3.9));
+    h = Math.max(h, -2.2 + gauss(x, z,  28,  28, 7.5, 6.8, 3.5));
+    h = Math.max(h, -2.2 + gauss(x, z, -28,  26, 6.8, 7.2, 3.7));
+    // Smooth coastal stone causeways linking Hub <-> 4 outer islands above water!
+    const roads = [
+      [0, -8, 0, -31, 1.1, 2.7],
+      [9,  1, 30,  2, 0.9, 0.85],
+      [1,  9, 2,  29, 1.1, 2.25],
+      [-9, 0, -29, -2, 1.1, 1.85],
+    ];
+    for (const [x1, z1, x2, z2, h1, h2] of roads) {
+      const d = segDist(x, z, x1, z1, x2, z2);
+      if (d < 5.6) {
+        const vx = x2 - x1, vz = z2 - z1;
+        const t = Math.max(0, Math.min(1, ((x - x1) * vx + (z - z1) * vz) / (vx * vx + vz * vz)));
+        const rh = h1 + (h2 - h1) * t;
+        const w = Math.max(0, 1 - d / 5.6);
+        const s = w * w * (3 - 2 * w);
+        h = h * (1 - s * 0.92) + rh * (s * 0.92);
+      }
+    }
+    // Gentle organic limestone ripple
+    h += Math.sin(x * 0.14) * Math.cos(z * 0.14) * 0.16;
+    // Flat architectural terraces near each landmark so ruins sit cleanly without hovering!
+    const flatten = (cx, cz, r, targetY) => {
+      const dist = Math.hypot(x - cx, z - cz);
+      if (dist < r) {
+        const w = Math.min(1, (r - dist) / 3.8);
+        h = h * (1 - w * w) + targetY * (w * w);
+      }
+    };
+    flatten(0, 0, 8.8, 1.48);
+    flatten(0, -38, 9.2, 3.65);
+    flatten(38, 2, 7.2, 0.88);
+    flatten(2, 36, 9.2, 2.58);
+    flatten(-36, -2, 9.2, 1.98);
+    return h;
+  }
+  function isOnRoad(x, z) {
+    return (
+      segDist(x, z, 0, -4, 0, -32) < 2.2 ||
+      segDist(x, z, 4,  0, 32, 2) < 2.2 ||
+      segDist(x, z, 0,  4, 2, 30) < 2.2 ||
+      segDist(x, z, -4, 0, -30, -2) < 2.2
+    );
+  }
+  function surfaceY(x, z) {
+    let h = terrainY(x, z);
+    // East Cove solid timber jetty deck (x: 24..46, z: 0..4)
+    if (x >= 25.0 && x <= 48.0 && Math.abs(z - 2.0) <= 2.35) h = Math.max(h, 1.02);
+    return h;
+  }
+
+  // ---------- PROCEDURAL TEXTURES & MATERIALS ----------
+  function makeTex(device, size, drawFn, srgb = true) {
+    const c = document.createElement('canvas'); c.width = size; c.height = size;
+    drawFn(c.getContext('2d'), size);
+    const t = new pc.Texture(device, { width: size, height: size, format: pc.PIXELFORMAT_RGBA8, mipmaps: true, addressU: pc.ADDRESS_REPEAT, addressV: pc.ADDRESS_REPEAT });
+    t.srgb = srgb; t.setSource(c); return t;
+  }
+  function makeMat(col, metal = 0.0, gloss = 0.35, emit = null, emitInt = 1.0, op = 1.0) {
+    const m = new pc.StandardMaterial();
+    m.diffuse = new pc.Color(...col);
+    m.useMetalness = true; m.metalness = metal; m.gloss = gloss;
+    if (emit) { m.emissive = new pc.Color(...emit); m.emissiveIntensity = emitInt; }
+    if (op < 1.0) { m.opacity = op; m.blendType = pc.BLEND_NORMAL; m.depthWrite = false; }
+    m.update(); return m;
+  }
+
+  // ---------- WEB AUDIO (coastal surf + pentatonic chimes + relic bell) ----------
+  let audioCtx = null, surfStarted = false;
+  function ensureAudio() {
+    if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    if (audioCtx && !surfStarted) {
+      surfStarted = true;
+      const sr = audioCtx.sampleRate, buf = audioCtx.createBuffer(1, sr * 2, sr), ch = buf.getChannelData(0);
+      let last = 0; for (let i = 0; i < ch.length; i++) { last = (last + 0.025 * (Math.random() * 2 - 1)) / 1.025; ch[i] = last * 2.8; }
+      const src = audioCtx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const filt = audioCtx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 340;
+      const g = audioCtx.createGain(); g.gain.value = 0.045;
+      src.connect(filt); filt.connect(g); g.connect(audioCtx.destination); src.start();
+    }
+  }
+  function tone(f, dur, vol = 0.08, type = 'triangle', delay = 0) {
+    if (!audioCtx) return;
+    const t0 = audioCtx.currentTime + delay;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t0);
+    g.gain.setValueAtTime(0.001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + dur + 0.04);
+  }
+  const sfxShard = () => { tone(880, 0.32, 0.07, 'sine'); tone(1318, 0.42, 0.05, 'triangle', 0.06); };
+  const sfxRelic = () => { [392, 494, 587, 784].forEach((f, i) => tone(f, 0.85, 0.075, 'triangle', i * 0.09)); };
+  const sfxWin   = () => { [392, 494, 587, 784, 988].forEach((f, i) => tone(f, 1.1, 0.085, 'sine', i * 0.11)); };
+  const sfxStep  = () => tone(120 + Math.random() * 35, 0.05, 0.025, 'triangle');
+
+  // ---------- INIT PLAYCANVAS 2.25 ----------
+  const app = new pc.Application(canvas, {
+    graphicsDeviceOptions: { antialias: true, alpha: false, preserveDrawingBuffer: true },
+    keyboard: new pc.Keyboard(window),
+  });
+  app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
+  app.setCanvasResolution(pc.RESOLUTION_AUTO);
+  window.addEventListener('resize', () => app.resizeCanvas());
+
+  app.scene.toneMapping = pc.TONEMAP_ACES;
+  app.scene.exposure = 1.12;
+  app.scene.fog.type = pc.FOG_EXP2;
+
+  const sun = new pc.Entity('Sun');
+  sun.addComponent('light', {
+    type: 'directional', castShadows: true, shadowResolution: 2048,
+    shadowDistance: 120, shadowBias: 0.14, normalOffsetBias: 0.22, shadowType: pc.SHADOW_PCF3,
+  });
+  app.root.addChild(sun);
+  const fill = new pc.Entity('SkyFill');
+  fill.addComponent('light', { type: 'directional', castShadows: false });
+  app.root.addChild(fill);
+
+  const camera = new pc.Entity('Camera');
+  camera.addComponent('camera', { fov: 46, farClip: 900 });
+  app.root.addChild(camera);
+
+  const TOD_PRESETS = {
+    golden: {
+      label: 'Golden Hour · Aegean Archipelago',
+      clear: [0.85, 0.72, 0.57], fog: [0.85, 0.72, 0.57], dens: 0.0058,
+      amb: [0.34, 0.32, 0.38], sunCol: [1.0, 0.78, 0.48], sunInt: 1.38, sunAng: [24, 52, 0],
+      fillCol: [0.46, 0.62, 0.88], fillInt: 0.44, fillAng: [32, -132, 0], beamOp: 0.34, exp: 0.96,
+    },
+    morning: {
+      label: 'Crisp Morning · Aegean Archipelago',
+      clear: [0.68, 0.82, 0.94], fog: [0.68, 0.82, 0.94], dens: 0.0050,
+      amb: [0.34, 0.44, 0.58], sunCol: [1.0, 0.95, 0.86], sunInt: 1.32, sunAng: [52, 32, 0],
+      fillCol: [0.50, 0.70, 0.96], fillInt: 0.48, fillAng: [28, -142, 0], beamOp: 0.18, exp: 0.96,
+    },
+    dusk: {
+      label: 'Twilight Dusk · Aegean Archipelago',
+      clear: [0.30, 0.28, 0.41], fog: [0.30, 0.28, 0.41], dens: 0.0076,
+      amb: [0.30, 0.28, 0.44], sunCol: [1.0, 0.52, 0.30], sunInt: 1.18, sunAng: [14, 72, 0],
+      fillCol: [0.36, 0.48, 0.82], fillInt: 0.52, fillAng: [34, -110, 0], beamOp: 0.46, exp: 1.02,
+    },
+  };
+
+  // ---------- PROCEDURAL MATERIALS ----------
+  // Organic mottled sea caustic texture (ZERO repetitive horizontal stripes!)
+  const waterTex = makeTex(app.graphicsDevice, 512, (g, s) => {
+    g.fillStyle = '#1d7691'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 420; i++) {
+      const x = (i * 173) % s, y = (i * 251) % s, rx = 18 + (i % 7) * 10, ry = 10 + (i % 5) * 6;
+      const gr = g.createRadialGradient(x, y, 2, x, y, rx);
+      if (i % 3 === 0) { gr.addColorStop(0, 'rgba(98, 206, 218, 0.16)'); gr.addColorStop(1, 'rgba(98, 206, 218, 0)'); }
+      else { gr.addColorStop(0, 'rgba(12, 58, 86, 0.16)'); gr.addColorStop(1, 'rgba(12, 58, 86, 0)'); }
+      g.fillStyle = gr; g.save(); g.translate(x, y); g.scale(1, ry / rx); g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill(); g.restore();
+    }
+  });
+  // Feathered additive light-beam alpha gradient (soft zero-edge falloff — NO blunt lollipop caps!)
+  const beamGradTex = makeTex(app.graphicsDevice, 128, (g, s) => {
+    const gr = g.createLinearGradient(0, s, 0, 0);
+    gr.addColorStop(0.0, 'rgba(255, 224, 128, 0.78)');
+    gr.addColorStop(0.35, 'rgba(255, 214, 110, 0.34)');
+    gr.addColorStop(0.75, 'rgba(255, 204, 92, 0.08)');
+    gr.addColorStop(1.0, 'rgba(255, 204, 92, 0.0)');
+    g.fillStyle = gr; g.fillRect(0, 0, s, s);
+  });
+  // Soft radial sea-foam texture around island beaches
+  const foamRingTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    g.clearRect(0, 0, s, s);
+    const gr = g.createRadialGradient(s/2, s/2, s*0.26, s/2, s/2, s*0.49);
+    gr.addColorStop(0.0, 'rgba(220,248,250,0)');
+    gr.addColorStop(0.45, 'rgba(92,208,214,0.42)');
+    gr.addColorStop(0.68, 'rgba(244,252,254,0.62)');
+    gr.addColorStop(0.84, 'rgba(130,224,230,0.22)');
+    gr.addColorStop(1.0, 'rgba(130,224,230,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, s, s);
+  });
+  // Mossy carved stone texture for the East Triumphal Archway
+  const mossyStoneTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    g.fillStyle = '#cfc0a2'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 32) {
+      const off = (y / 32) % 2 ? 32 : 0;
+      for (let x = -32; x < s; x += 64) {
+        const v = 186 + ((x * 7 + y * 5) % 24);
+        g.fillStyle = `rgb(${v},${v - 14},${v - 38})`; g.fillRect(x + off + 2, y + 2, 60, 28);
+      }
+    }
+    for (let i = 0; i < 65; i++) {
+      const mx = (i * 47) % s, my = (i * 83) % s, mr = 6 + (i % 5) * 4;
+      const gr = g.createRadialGradient(mx, my, 1, mx, my, mr);
+      gr.addColorStop(0, 'rgba(84, 114, 58, 0.52)'); gr.addColorStop(1, 'rgba(84, 114, 58, 0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(mx, my, mr, 0, Math.PI * 2); g.fill();
+    }
+  });
+  const stuccoTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    g.fillStyle = '#eee6d6'; g.fillRect(0, 0, s, s);
+    let seed = 1337; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+    for (let i = 0; i < 1600; i++) {
+      g.fillStyle = i % 2 ? 'rgba(176,158,128,0.10)' : 'rgba(255,255,255,0.16)';
+      g.fillRect(rnd() * s, rnd() * s, 2 + rnd() * 4, 2 + rnd() * 4);
+    }
+  });
+  const stoneTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    g.fillStyle = '#d3c2a4'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 32) {
+      const off = (y / 32) % 2 ? 32 : 0;
+      for (let x = -32; x < s; x += 64) {
+        const v = 192 + ((x * 3 + y * 5) % 22);
+        g.fillStyle = `rgb(${v},${v - 16},${v - 42})`; g.fillRect(x + off + 2, y + 2, 60, 28);
+      }
+    }
+  });
+  const woodTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    g.fillStyle = '#7f5b3f'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 26) {
+      g.fillStyle = y % 52 ? '#765238' : '#8c6548'; g.fillRect(0, y, s, 23);
+      g.fillStyle = 'rgba(32,20,10,0.45)'; g.fillRect(0, y + 23, s, 3);
+    }
+  });
+
+  const stuccoMat = new pc.StandardMaterial(); stuccoMat.diffuseMap = stuccoTex; stuccoMat.gloss = 0.24; stuccoMat.update();
+  const stoneMat  = new pc.StandardMaterial(); stoneMat.diffuseMap = stoneTex; stoneMat.diffuseMapTiling = new pc.Vec2(2, 2); stoneMat.gloss = 0.26; stoneMat.update();
+  const woodMat   = new pc.StandardMaterial(); woodMat.diffuseMap = woodTex; woodMat.diffuseMapTiling = new pc.Vec2(1, 5); woodMat.gloss = 0.20; woodMat.update();
+  const terraMat  = makeMat([0.74, 0.34, 0.22], 0.04, 0.28);
+  const basaltMat = makeMat([0.22, 0.23, 0.26], 0.14, 0.32);
+  const brassMat  = makeMat([0.85, 0.64, 0.24], 0.90, 0.78);
+  const cypressMat = makeMat([0.20, 0.34, 0.21], 0.0, 0.18);
+  const oliveMat   = makeMat([0.42, 0.50, 0.30], 0.0, 0.18);
+  const trunkMat   = makeMat([0.38, 0.28, 0.20], 0.0, 0.16);
+  const sailMat    = makeMat([0.95, 0.92, 0.85], 0.0, 0.22);
+  const beamMat = new pc.StandardMaterial();
+  beamMat.useLighting = false; beamMat.emissive = new pc.Color(1.0, 0.85, 0.45);
+  beamMat.diffuse = new pc.Color(1.0, 0.85, 0.45);
+  beamMat.opacityMap = beamGradTex;
+  beamMat.opacity = 0.36; beamMat.blendType = pc.BLEND_NORMAL; beamMat.depthWrite = false; beamMat.cull = pc.CULLFACE_NONE; beamMat.update();
+
+  const mossyMat = new pc.StandardMaterial(); mossyMat.diffuseMap = mossyStoneTex; mossyMat.diffuseMapTiling = new pc.Vec2(1, 1); mossyMat.gloss = 0.22; mossyMat.update();
+  const foamRingMat = new pc.StandardMaterial();
+  foamRingMat.useLighting = false; foamRingMat.emissive = new pc.Color(0.86, 0.96, 0.98);
+  foamRingMat.diffuseMap = foamRingTex; foamRingMat.opacityMap = foamRingTex;
+  foamRingMat.opacity = 0.85; foamRingMat.blendType = pc.BLEND_NORMAL; foamRingMat.depthWrite = false; foamRingMat.update();
+  const ropeMat = makeMat([0.24, 0.20, 0.16], 0.0, 0.15);
+  const darkOliveMat = makeMat([0.26, 0.36, 0.20], 0.0, 0.18);
+  const softCypressMat = makeMat([0.16, 0.28, 0.18], 0.0, 0.18);
+  const relicOffMat = makeMat([0.62, 0.54, 0.40], 0.6, 0.55);
+  const relicOnMat  = makeMat([1.0, 0.76, 0.24], 0.4, 0.90, [1.0, 0.72, 0.20], 1.8);
+  const shardMat    = makeMat([0.16, 0.84, 0.92], 0.2, 0.92, [0.16, 0.82, 0.96], 1.35);
+  const foamMat     = makeMat([0.92, 0.97, 0.98], 0.0, 0.4, [0.76, 0.92, 0.95], 0.12, 0.36);
+
+  const waterMat = new pc.StandardMaterial();
+  waterMat.diffuse = new pc.Color(0.18, 0.58, 0.70);
+  waterMat.diffuseMap = waterTex; waterMat.diffuseMapTiling = new pc.Vec2(28, 28);
+  waterMat.useMetalness = true; waterMat.metalness = 0.16; waterMat.gloss = 0.74;
+  waterMat.opacity = 1.0; waterMat.blendType = pc.BLEND_NONE; waterMat.update();
+
+  // ---------- BUILD PROCEDURAL HEIGHTFIELD ARCHIPELAGO MESH ----------
+  const GRID = 96, SIZE = 140;
+  const positions = [], uvs = [], colors = [], indices = [];
+  for (let iz = 0; iz <= GRID; iz++) {
+    const z = -SIZE / 2 + (iz / GRID) * SIZE;
+    for (let ix = 0; ix <= GRID; ix++) {
+      const x = -SIZE / 2 + (ix / GRID) * SIZE;
+      const y = terrainY(x, z);
+      positions.push(x, y, z);
+      uvs.push(ix / GRID, iz / GRID);
+      // Smooth vertex-colored Mediterranean biomes (rich sunlit tones, zero bleached chalk!)
+      let r = 0.82, g = 0.69, b = 0.47; // warm golden beach sand
+      if (isOnRoad(x, z) && y > 0.25) {
+        r = 0.78; g = 0.72; b = 0.58; // weathered limestone causeway
+      } else if (z > 20 && x > -14 && x < 18 && y > 0.65) {
+        // South volcanic ochre/basalt mesa
+        r = 0.56; g = 0.36; b = 0.22;
+        if (y > 2.3) { r = 0.66; g = 0.48; b = 0.31; }
+      } else if (y > 2.9) {
+        r = 0.74; g = 0.68; b = 0.58; // sunlit limestone ridge
+      } else if (y > 0.85) {
+        r = 0.34 + Math.sin(x * 0.2 + z * 0.15) * 0.04; g = 0.46; b = 0.22; // rich olive-sage meadow
+      } else if (y > 0.08) {
+        r = 0.82; g = 0.69; b = 0.47; // golden sandy shore
+      } else {
+        r = 0.26; g = 0.66; b = 0.68; // luminous turquoise shallows seabed!
+      }
+      colors.push(r, g, b, 1.0);
+    }
+  }
+  const stride = GRID + 1;
+  for (let iz = 0; iz < GRID; iz++) {
+    for (let ix = 0; ix < GRID; ix++) {
+      const a = iz * stride + ix, b = a + 1, c = a + stride, d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const terrainMesh = new pc.Mesh(app.graphicsDevice);
+  terrainMesh.setPositions(positions);
+  terrainMesh.setUvs(0, uvs);
+  terrainMesh.setColors(colors);
+  terrainMesh.setIndices(indices);
+  terrainMesh.setNormals(pc.calculateNormals(positions, indices));
+  terrainMesh.update();
+
+  const terrainMat = new pc.StandardMaterial();
+  terrainMat.diffuse = new pc.Color(1, 1, 1);
+  terrainMat.diffuseVertexColor = true;
+  terrainMat.useMetalness = true; terrainMat.metalness = 0.0; terrainMat.gloss = 0.16;
+  terrainMat.update();
+
+  const terrainEnt = new pc.Entity('Archipelago');
+  terrainEnt.addComponent('render', {
+    meshInstances: [new pc.MeshInstance(terrainMesh, terrainMat)],
+    castShadows: false, receiveShadows: true,
+  });
+  app.root.addChild(terrainEnt);
+
+  // Shimmering Aegean Ocean (1200m seamless infinite horizon!)
+  const ocean = new pc.Entity('Ocean');
+  ocean.addComponent('render', { type: 'plane', material: waterMat, castShadows: false, receiveShadows: true });
+  ocean.setPosition(0, 0.0, 0); ocean.setLocalScale(1200, 1, 1200); app.root.addChild(ocean);
+
+  // Feathered soft sea-foam & turquoise shallow rings hugging each island shoreline!
+  [[0,0,17.5],[0,-38,14.8],[38,2,12.6],[2,36,14.8],[-36,-2,15.5]].forEach(([fx, fz, fr], i) => {
+    const fm = new pc.Entity(`ShoreFoam_${i}`);
+    fm.addComponent('render', { type: 'plane', material: foamRingMat, castShadows: false, receiveShadows: false });
+    fm.setPosition(fx, 0.05, fz); fm.setLocalScale(fr * 2.55, 1, fr * 2.55); app.root.addChild(fm);
+  });
+
+  // Distant Atmospheric Volcanic Ridges (procedural multi-peaked unlit ridge meshes — ZERO pancakes/balls!)
+  const distantMat = new pc.StandardMaterial();
+  distantMat.useLighting = false; distantMat.cull = pc.CULLFACE_NONE;
+  distantMat.emissive = new pc.Color(0.72, 0.62, 0.50);
+  distantMat.diffuse = new pc.Color(0.72, 0.62, 0.50);
+  distantMat.update();
+  function makeRidgeMesh(len, peakH, seed) {
+    const segs = 16, pos = [], idx = [];
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs, x = (u - 0.5) * len;
+      const env = Math.sin(u * Math.PI);
+      const h = env * peakH * (0.62 + 0.38 * Math.abs(Math.sin(u * 5.2 + seed)) + 0.18 * Math.sin(u * 11.4 + seed * 2));
+      pos.push(x, -1.0, 0, x, h, 0);
+      if (i < segs) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const mesh = new pc.Mesh(app.graphicsDevice);
+    mesh.setPositions(pos); mesh.setIndices(idx); mesh.setNormals(pc.calculateNormals(pos, idx)); mesh.update();
+    return mesh;
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.25, dist = 195 + (i % 3) * 35;
+    const e = new pc.Entity(`Ridge_${i}`);
+    e.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRidgeMesh(115 + (i % 3) * 40, 14 + (i * 5) % 14, i * 1.9), distantMat)], castShadows: false, receiveShadows: false });
+    e.setPosition(Math.cos(a) * dist, 0, Math.sin(a) * dist);
+    e.setEulerAngles(0, (-a * 57.3) + 90, 0);
+    app.root.addChild(e);
+  }
+
+  function addPrim(name, type, x, y, z, sx, sy, sz, mat, sh = true, ry = 0, rx = 0, rz = 0) {
+    const e = new pc.Entity(name);
+    e.addComponent('render', { type, material: mat, castShadows: sh, receiveShadows: true });
+    e.setPosition(x, y, z); e.setLocalScale(sx, sy, sz);
+    if (rx || ry || rz) e.setEulerAngles(rx, ry, rz);
+    app.root.addChild(e); return e;
+  }
+  // Organic multi-tiered Mediterranean cypress & gnarled olive trees (zero bare cones or 2-ball lollipops!)
+  function addCypress(x, z, h = 5.4) {
+    const y = terrainY(x, z);
+    addPrim('Trk', 'cylinder', x, y + 0.75, z, 0.28, 1.6, 0.28, trunkMat, true);
+    const tiers = [
+      [0.34, 1.55, 1.65, cypressMat],
+      [0.49, 1.48, 1.60, softCypressMat],
+      [0.64, 1.24, 1.55, cypressMat],
+      [0.78, 0.92, 1.45, softCypressMat],
+      [0.91, 0.58, 1.35, cypressMat],
+    ];
+    tiers.forEach(([fy, w, sy, mat], idx) => {
+      const ox = Math.sin(x * 3 + idx * 1.9) * 0.10, oz = Math.cos(z * 2 + idx * 1.4) * 0.10;
+      addPrim('CFol', 'sphere', x + ox, y + h * fy, z + oz, w, sy, w * 0.95, mat, true);
+    });
+  }
+  function addOlive(x, z, s = 1.0) {
+    const y = terrainY(x, z);
+    addPrim('OTrk1', 'cylinder', x, y + 0.85 * s, z, 0.30 * s, 1.8 * s, 0.30 * s, trunkMat, true, 0, 8, -6);
+    addPrim('OTrk2', 'cylinder', x + 0.35 * s, y + 1.35 * s, z - 0.15 * s, 0.18 * s, 1.2 * s, 0.18 * s, trunkMat, true, 12, -14, 24);
+    [
+      [0.0, 2.30, 0.0, 2.4, 1.35, 2.1, oliveMat],
+      [0.95, 2.05, 0.55, 1.85, 1.15, 1.75, darkOliveMat],
+      [-0.85, 2.10, -0.45, 1.75, 1.1, 1.65, cypressMat],
+      [0.25, 2.68, -0.35, 1.6, 1.05, 1.55, oliveMat],
+      [-0.30, 1.88, 0.78, 1.45, 0.92, 1.40, darkOliveMat],
+    ].forEach(([dx, dy, dz, sx, sy, sz, mat]) =>
+      addPrim('OLeaf', 'sphere', x + dx * s, y + dy * s, z + dz * s, sx * s, sy * s, sz * s, mat, true)
+    );
+  }
+  function makeHexColumnMesh(rad, h) {
+    const sides = 6, pos = [], idx = [];
+    for (let i = 0; i < sides; i++) {
+      const a = (i / sides) * Math.PI * 2, x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+      pos.push(x, 0, z, x, h, z);
+    }
+    const cBot = sides * 2, cTop = sides * 2 + 1;
+    pos.push(0, 0, 0, 0, h, 0);
+    for (let i = 0; i < sides; i++) {
+      const n = (i + 1) % sides;
+      const b0 = i * 2, t0 = b0 + 1, b1 = n * 2, t1 = b1 + 1;
+      idx.push(b0, b1, t0, t0, b1, t1);
+      idx.push(cTop, t0, t1);
+      idx.push(cBot, b1, b0);
+    }
+    const mesh = new pc.Mesh(app.graphicsDevice);
+    mesh.setPositions(pos); mesh.setIndices(idx); mesh.setNormals(pc.calculateNormals(pos, idx)); mesh.update();
+    return mesh;
+  }
+  function makeBillowSailMesh(w, h, belly) {
+    const sx = 6, sy = 8, pos = [], uvs = [], idx = [];
+    for (let iy = 0; iy <= sy; iy++) {
+      const v = iy / sy, rowW = w * (1 - v * 0.92);
+      for (let ix = 0; ix <= sx; ix++) {
+        const u = ix / sx, x = u * rowW;
+        const z = Math.sin(u * Math.PI) * Math.sin(v * Math.PI) * belly;
+        pos.push(x, v * h, z); uvs.push(u, v);
+      }
+    }
+    const st = sx + 1;
+    for (let iy = 0; iy < sy; iy++) for (let ix = 0; ix < sx; ix++) {
+      const a = iy * st + ix, b = a + 1, c = a + st, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+    const mesh = new pc.Mesh(app.graphicsDevice);
+    mesh.setPositions(pos); mesh.setUvs(0, uvs); mesh.setIndices(idx); mesh.setNormals(pc.calculateNormals(pos, idx)); mesh.update();
+    return mesh;
+  }
+
+  // ---------- LANDMARK 0: WAYFARER'S CAMP (HUB) ----------
+  addPrim('HubPlaza', 'cylinder', 0, 1.48, 0, 10.6, 0.14, 10.6, stoneMat, false);
+  // Central stone cairn + camp tent + warm brazier + fluttering pennant!
+  addPrim('Cairn1', 'cylinder', -3.4, 1.85, -3.2, 1.6, 0.7, 1.6, stoneMat, true);
+  addPrim('Cairn2', 'cylinder', -3.4, 2.38, -3.2, 1.05, 0.5, 1.05, stuccoMat, true);
+  addPrim('Cairn3', 'sphere', -3.4, 2.78, -3.2, 0.55, 0.42, 0.55, terraMat, true);
+  // Camp tent
+  addPrim('Tent', 'cone', 3.8, 2.35, -3.0, 2.8, 1.9, 2.8, sailMat, true, 24);
+  addPrim('TentTrim', 'cylinder', 3.8, 1.56, -3.0, 2.9, 0.12, 2.9, terraMat, false);
+  // Brazier + glowing flame + point light
+  addPrim('Brazier', 'cylinder', -1.8, 1.82, -1.0, 0.95, 0.65, 0.95, basaltMat, true);
+  const flame = addPrim('Flame', 'cone', -1.8, 2.35, -1.0, 0.48, 0.75, 0.48, relicOnMat, false);
+  const fireLight = new pc.Entity('FireLight');
+  fireLight.addComponent('light', { type: 'point', color: new pc.Color(1.0, 0.62, 0.25), intensity: 2.2, range: 11 });
+  fireLight.setPosition(-1.8, 2.6, -1.0); app.root.addChild(fireLight);
+  // Tall wooden waypoint flag
+  addPrim('FlagPole', 'cylinder', 3.4, 3.8, -1.0, 0.12, 4.8, 0.12, trunkMat, true);
+  const pennant = addPrim('Pennant', 'box', 4.15, 5.7, -1.0, 1.5, 0.52, 0.06, terraMat, true);
+
+  // ---------- LANDMARK 1: NORTH RIDGE — SUN-DIAL LIGHTHOUSE (zero diagonal shadow-seam streaks!) ----------
+  addPrim('LHBastion', 'cylinder', 0, 3.9, -38, 11.2, 1.2, 11.2, stoneMat, true);
+  addPrim('LHPlinth', 'cylinder', 0, 4.9, -38, 7.6, 1.1, 7.6, stuccoMat, true);
+  const lhTow = addPrim('LHTower', 'cylinder', 0, 9.8, -38, 5.0, 9.2, 5.0, stuccoMat, true);
+  lhTow.render.receiveShadows = false; // clean sunlit lime plaster — zero diagonal seam stippling!
+  addPrim('LHBand1', 'cylinder', 0, 7.4, -38, 5.2, 0.75, 5.2, terraMat, false).render.receiveShadows = false;
+  addPrim('LHBand2', 'cylinder', 0, 11.2, -38, 5.15, 0.75, 5.15, terraMat, false).render.receiveShadows = false;
+  addPrim('LHGallery', 'cylinder', 0, 14.5, -38, 6.2, 0.45, 6.2, basaltMat, true);
+  addPrim('LHLantern', 'cylinder', 0, 15.65, -38, 3.5, 2.0, 3.5, relicOnMat, false);
+  addPrim('LHDome', 'sphere', 0, 16.7, -38, 4.1, 2.6, 4.1, terraMat, true);
+  addPrim('LHFinial', 'cylinder', 0, 18.6, -38, 0.22, 1.6, 0.22, brassMat, true);
+  // Soft feathered lighthouse rotating dual light beams (additive tapered cones, zero blunt caps!)
+  const beamPivot = new pc.Entity('LHBeamPivot');
+  beamPivot.setPosition(0, 15.65, -38); app.root.addChild(beamPivot);
+  [0, 180].forEach(ang => {
+    const bm = new pc.Entity();
+    bm.addComponent('render', { type: 'cone', material: beamMat, castShadows: false, receiveShadows: false });
+    bm.setLocalScale(3.6, 17.5, 3.6);
+    bm.setLocalPosition(0, 0, ang === 0 ? -9.8 : 9.8);
+    bm.setLocalEulerAngles(ang === 0 ? -90 : 90, 0, 0); // Soft feathered amber beam!
+    beamPivot.addChild(bm);
+  });
+
+  // ---------- LANDMARK 2: EAST COVE — SUNKEN ARCHWAY PIER (REAL semicircular mossy voussoir arch!) ----------
+  addPrim('ArchP1', 'box', 35.0, 2.25, -1.65, 1.75, 3.7, 1.65, mossyMat, true);
+  addPrim('ArchP2', 'box', 35.0, 2.25,  5.65, 1.75, 3.7, 1.65, mossyMat, true);
+  // True semicircular ring of 11 radial carved voussoir stones + proud keystone!
+  for (let i = 0; i <= 10; i++) {
+    const ang = (i / 10) * Math.PI;
+    const az = 2.0 + Math.cos(ang) * 3.65;
+    const ay = 3.90 + Math.sin(ang) * 3.30;
+    const isKey = (i === 5);
+    addPrim(`Vous_${i}`, 'box', 35.0, ay, az, isKey ? 2.15 : 1.88, isKey ? 1.25 : 0.96, isKey ? 1.16 : 1.04, isKey ? terraMat : mossyMat, true, 0, -(ang * 57.3 - 90), 0);
+  }
+  // Curved terracotta crest parapet over shoulders
+  addPrim('ArchShoulderL', 'box', 35.0, 4.25, -1.65, 2.0, 0.34, 1.95, terraMat, true);
+  addPrim('ArchShoulderR', 'box', 35.0, 4.25,  5.65, 2.0, 0.34, 1.95, terraMat, true);
+  // Solid slatted timber pier extending out over turquoise water!
+  addPrim('PierDeck', 'box', 38.5, 0.90, 2.0, 22.0, 0.26, 4.4, woodMat, true);
+  for (let px = 28; px <= 48; px += 4) {
+    addPrim('PierPostL', 'cylinder', px, 0.4, 0.05, 0.34, 2.6, 0.34, trunkMat, true);
+    addPrim('PierPostR', 'cylinder', px, 0.4, 3.95, 0.34, 2.6, 0.34, trunkMat, true);
+    addPrim('Bollard', 'cylinder', px, 1.32, 0.25, 0.24, 0.62, 0.24, brassMat, true);
+  }
+  // Mediterranean coastal sailboat with TRUE billowed curved triangular sails, bowsprit & rigging!
+  const boat = new pc.Entity('Skiff'); boat.setPosition(44.5, 0.16, 9.4); app.root.addChild(boat);
+  const mkC = (p, t, x, y, z, sx, sy, sz, m, rx = 0, ry = 0, rz = 0) => {
+    const e = new pc.Entity(); e.addComponent('render', { type: t, material: m, castShadows: true });
+    e.setLocalPosition(x, y, z); e.setLocalScale(sx, sy, sz); if (rx || ry || rz) e.setEulerAngles(rx, ry, rz); p.addChild(e); return e;
+  };
+  const sailDoubleMat = makeMat([0.96, 0.93, 0.86], 0.0, 0.22);
+  sailDoubleMat.cull = pc.CULLFACE_NONE; sailDoubleMat.update();
+  mkC(boat, 'box', -0.2, 0.18, 0, 4.5, 0.62, 1.85, woodMat);
+  mkC(boat, 'box', 2.25, 0.22, 0, 1.25, 0.56, 1.26, woodMat, 0, 45, 0);
+  mkC(boat, 'cylinder', 2.8, 0.54, 0, 0.07, 1.5, 0.07, trunkMat, 0, 0, -78); // bowsprit
+  mkC(boat, 'box', -0.2, 0.50, 0, 4.2, 0.12, 1.48, terraMat);
+  mkC(boat, 'box', -1.05, 0.72, 0, 1.45, 0.36, 1.12, stuccoMat);
+  mkC(boat, 'cylinder', 0.35, 2.85, 0, 0.12, 5.0, 0.12, trunkMat);
+  mkC(boat, 'cylinder', -0.75, 1.40, 0, 0.08, 2.3, 0.08, trunkMat, 0, 0, 90);
+  // Billowed triangular mainsail & jib!
+  const mainSail = new pc.Entity('MainSail');
+  mainSail.addComponent('render', { meshInstances: [new pc.MeshInstance(makeBillowSailMesh(2.35, 3.65, 0.38), sailDoubleMat)], castShadows: true });
+  mainSail.setLocalPosition(0.32, 1.42, 0); mainSail.setEulerAngles(0, 180, 0); boat.addChild(mainSail);
+  const jibSail = new pc.Entity('JibSail');
+  jibSail.addComponent('render', { meshInstances: [new pc.MeshInstance(makeBillowSailMesh(1.55, 2.95, 0.24), sailDoubleMat)], castShadows: true });
+  jibSail.setLocalPosition(0.45, 1.40, 0.04); boat.addChild(jibSail);
+  // Subtle rigging line & water ripple ring
+  mkC(boat, 'cylinder', 1.75, 2.90, 0, 0.025, 4.9, 0.025, ropeMat, 0, 0, 32);
+  const wake = new pc.Entity('Wake'); wake.addComponent('render', { type: 'plane', material: foamRingMat, castShadows: false });
+  wake.setLocalPosition(0, -0.09, 0); wake.setLocalScale(7.6, 1, 3.8); boat.addChild(wake);
+
+  // ---------- LANDMARK 3: SOUTH MESA — HEXAGONAL BASALT MONOLITH CLUSTERS ----------
+  addPrim('SundialBase', 'cylinder', 2, 2.62, 36, 10.2, 0.18, 10.2, stoneMat, false);
+  addPrim('SundialBrass', 'cylinder', 2, 2.74, 36, 4.2, 0.08, 4.2, brassMat, false);
+  const hexMat = basaltMat;
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + 0.3;
+    const bx = 2 + Math.cos(a) * 6.5, bz = 36 + Math.sin(a) * 6.5;
+    // Cluster of 3 stepped hexagonal volcanic columns!
+    [[0, 0, 0.85, 3.8 + (i % 3) * 1.4], [0.75, 0.45, 0.58, 2.4 + (i % 2) * 0.9], [-0.62, 0.38, 0.52, 1.7 + (i % 3) * 0.5]].forEach(([ox, oz, rad, ch]) => {
+      const col = new pc.Entity(`BasaltHex_${i}`);
+      col.addComponent('render', { meshInstances: [new pc.MeshInstance(makeHexColumnMesh(rad, ch), hexMat)], castShadows: true, receiveShadows: true });
+      col.setPosition(bx + ox, 2.45, bz + oz);
+      col.setEulerAngles((i % 2 ? 5 : -4), i * 32, 3);
+      app.root.addChild(col);
+    });
+  }
+
+  // ---------- LANDMARK 4: WEST GROVE — TERRACED OLIVE RUINS ----------
+  addPrim('RuinStep1', 'box', -36, 2.02, -2, 12.2, 0.32, 10.8, stoneMat, true);
+  addPrim('RuinStep2', 'box', -36, 2.28, -2, 9.8, 0.28, 8.4, stuccoMat, true);
+  [[-40, -5.2], [-36, -5.2], [-32, -5.2], [-40, 1.2], [-36, 1.2], [-32, 1.2]].forEach(([cx, cz], i) => {
+    const ch = i === 4 ? 2.4 : 4.8; // One weathered broken column!
+    addPrim(`Col_${i}`, 'cylinder', cx, 2.38 + ch / 2, cz, 0.85, ch, 0.85, stuccoMat, true);
+    addPrim(`Cap_${i}`, 'box', cx, 2.38 + ch + 0.16, cz, 1.25, 0.32, 1.25, stoneMat, true);
+  });
+  addPrim('LintelN', 'box', -36, 7.52, -5.2, 9.2, 0.56, 1.15, stoneMat, true);
+  addPrim('FallenDrum', 'cylinder', -34.2, 2.75, 2.9, 0.85, 2.2, 0.85, stuccoMat, true, 32, 90, 0);
+
+  // Mediterranean Cypress & Olive Groves Framing Every Island (unobstructed vista lines!)
+  [
+    [-10,-4,5.8],[9,-5,6.2],[-7,6,5.2],[8,6,5.6],
+    [-8,-34,6.4],[8,-36,5.6],[-5,-44,6.0],[7,-43,5.2],
+    [32,-6,5.4],[29,11,5.0],
+    [-7,32,5.0],[11,34,5.4],[7,43,4.8],
+    [-42,-8,6.8],[-44,2,6.0],[-30,-9,5.8],[-29,7,5.5],[-41,7,6.2],
+  ].forEach(([tx, tz, th]) => addCypress(tx, tz, th));
+  [
+    [-9,1,1.0],[8,-2,0.9],[10,-32,1.1],[-10,-41,0.95],
+    [29,-2,1.0],[-43,-2,1.15],[-32,-8,1.05],[-29,5,0.95],
+  ].forEach(([ox, oz, os]) => addOlive(ox, oz, os));
+
+  // Wayfinder Relics (4 beacons — 1 per outer landmark biome!)
+  const relics = W.landmarks.filter(l => l.relicOffset).map(l => {
+    const rx = l.x + l.relicOffset.x, rz = l.z + l.relicOffset.z;
+    const ry = surfaceY(rx, rz);
+    addPrim(`Ped_${l.id}`, 'cylinder', rx, ry + 0.52, rz, 1.4, 1.05, 1.4, stoneMat, true);
+    const orb = addPrim(`Orb_${l.id}`, 'box', rx, ry + 1.85, rz, 0.72, 0.72, 0.72, relicOffMat, true, 45, 35, 35);
+    const sky = new pc.Entity(`SkyBeam_${l.id}`);
+    sky.addComponent('render', { type: 'cylinder', material: beamMat, castShadows: false, receiveShadows: false });
+    sky.setPosition(rx, ry + 1.85 + 22, rz); sky.setLocalScale(1.05, 44, 1.05); sky.enabled = false;
+    app.root.addChild(sky);
+    return { cfg: l, x: rx, y: ry, z: rz, orb, sky, lit: false };
+  });
+
+  // 8 Collectible Wind-Chime Shards (hovering cyan octa-diamonds!)
+  const shards = W.shards.map(s => {
+    const sy = surfaceY(s.x, s.z);
+    const mesh = addPrim(`Shard_${s.id}`, 'box', s.x, sy + 1.35, s.z, 0.44, 0.44, 0.44, shardMat, false, 45, 45, 0);
+    return { cfg: s, x: s.x, y: sy + 1.35, z: s.z, mesh, collected: false };
+  });
+
+  // ---------- ARTICULATED WAYFARER EXPLORER ----------
+  const player = new pc.Entity('Wayfarer'); app.root.addChild(player);
+  const cloakMat = makeMat([0.78, 0.30, 0.18], 0.04, 0.25);
+  const linenMat = makeMat([0.92, 0.89, 0.82], 0.0, 0.22);
+  const hatMat   = makeMat([0.86, 0.74, 0.50], 0.0, 0.20);
+  const bootMat  = makeMat([0.24, 0.19, 0.16], 0.05, 0.30);
+  const torso = new pc.Entity(); player.addChild(torso); torso.setLocalPosition(0, 1.0, 0);
+  const mkP = (p, t, x, y, z, sx, sy, sz, m) => {
+    const e = new pc.Entity(); e.addComponent('render', { type: t, material: m, castShadows: true });
+    e.setLocalPosition(x, y, z); e.setLocalScale(sx, sy, sz); p.addChild(e); return e;
+  };
+  mkP(torso, 'box', 0, 0.02, 0, 0.46, 0.58, 0.28, linenMat);
+  mkP(torso, 'box', 0, 0.14, 0, 0.52, 0.34, 0.34, cloakMat);
+  mkP(torso, 'box', -0.26, -0.14, 0.06, 0.16, 0.28, 0.22, bootMat); // satchel!
+  mkP(torso, 'sphere', 0, 0.50, 0, 0.32, 0.32, 0.32, linenMat);
+  // Wide-brim sun hat!
+  mkP(torso, 'cylinder', 0, 0.64, 0, 0.84, 0.06, 0.84, hatMat);
+  mkP(torso, 'cylinder', 0, 0.73, 0, 0.40, 0.18, 0.40, hatMat);
+  mkP(torso, 'cylinder', 0, 0.67, 0, 0.42, 0.06, 0.42, cloakMat);
+  // 3-segment flowing scarf!
+  const sc1 = new pc.Entity(); torso.addChild(sc1); sc1.setLocalPosition(0, 0.28, 0.16);
+  mkP(sc1, 'box', 0, 0, 0.11, 0.16, 0.045, 0.24, cloakMat);
+  const sc2 = new pc.Entity(); sc1.addChild(sc2); sc2.setLocalPosition(0, 0, 0.21);
+  mkP(sc2, 'box', 0, 0, 0.10, 0.12, 0.035, 0.22, cloakMat);
+  const sc3 = new pc.Entity(); sc2.addChild(sc3); sc3.setLocalPosition(0, 0, 0.20);
+  mkP(sc3, 'box', 0, 0, 0.09, 0.08, 0.025, 0.20, cloakMat);
+  // Articulated legs & arms
+  const legL = new pc.Entity(); torso.addChild(legL); legL.setLocalPosition(-0.14, -0.26, 0);
+  mkP(legL, 'box', 0, -0.32, 0, 0.15, 0.62, 0.16, bootMat);
+  const legR = new pc.Entity(); torso.addChild(legR); legR.setLocalPosition( 0.14, -0.26, 0);
+  mkP(legR, 'box', 0, -0.32, 0, 0.15, 0.62, 0.16, bootMat);
+  const armL = new pc.Entity(); torso.addChild(armL); armL.setLocalPosition(-0.32, 0.20, 0);
+  mkP(armL, 'box', 0, -0.22, 0, 0.13, 0.46, 0.14, cloakMat);
+  const armR = new pc.Entity(); torso.addChild(armR); armR.setLocalPosition( 0.32, 0.20, 0);
+  mkP(armR, 'box', 0, -0.22, 0, 0.13, 0.46, 0.14, cloakMat);
+
+  // ---------- GAME STATE ----------
+  const game = {
+    mode: 'title', elapsed: 0, worldTime: 0, todIdx: 1, mapOpen: true,
+    x: W.spawn.x, y: surfaceY(W.spawn.x, W.spawn.z), z: W.spawn.z,
+    vy: 0, grounded: true, facing: 0, camYaw: 0, stride: 0, stepCd: 0,
+    relics: 0, shards: 0, discovered: new Set(['hub']), curBiome: "Wayfarer's Camp",
+    lastSafe: { x: 0, z: 2 }, recoveries: 0, speed: 0, toastTimer: 0, nearRelic: null,
+  };
+  let camOverride = null, dragActive = false, lastMX = 0;
+  canvas.addEventListener('pointerdown', e => { dragActive = true; lastMX = e.clientX; });
+  window.addEventListener('pointerup', () => dragActive = false);
+  window.addEventListener('pointermove', e => { if (dragActive && game.mode === 'playing') { game.camYaw -= (e.clientX - lastMX) * 0.0065; lastMX = e.clientX; } });
+
+  function applyTOD(name) {
+    const p = TOD_PRESETS[name] || TOD_PRESETS.golden;
+    camera.camera.clearColor = new pc.Color(...p.clear);
+    app.scene.fog.color = new pc.Color(...p.fog);
+    app.scene.fog.density = p.dens;
+    app.scene.ambientLight = new pc.Color(...p.amb);
+    app.scene.exposure = p.exp;
+    sun.light.color = new pc.Color(...p.sunCol); sun.light.intensity = p.sunInt; sun.setEulerAngles(...p.sunAng);
+    fill.light.color = new pc.Color(...p.fillCol); fill.light.intensity = p.fillInt; fill.setEulerAngles(...p.fillAng);
+    beamMat.opacity = p.beamOp; beamMat.update();
+    if (typeof distantMat !== 'undefined') {
+      const dr = p.fog[0] * 0.86, dg = p.fog[1] * 0.86, db = p.fog[2] * 0.88;
+      distantMat.emissive.set(dr, dg, db); distantMat.diffuse.set(dr, dg, db); distantMat.update();
+    }
+    document.getElementById('hud-tod').textContent = p.label;
+  }
+  function showToast(msg, dur = 3.6) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show'); game.toastTimer = dur;
+  }
+  function resetGame(mode = 'title') {
+    game.mode = mode; game.elapsed = 0; game.worldTime = 0;
+    game.x = W.spawn.x; game.z = W.spawn.z; game.y = surfaceY(game.x, game.z);
+    game.vy = 0; game.grounded = true; game.facing = 0; game.camYaw = 0; game.speed = 0;
+    game.relics = 0; game.shards = 0; game.discovered = new Set(['hub']); game.curBiome = "Wayfarer's Camp";
+    game.lastSafe = { x: 0, z: 2 }; game.recoveries = 0; game.nearRelic = null; camOverride = null;
+    relics.forEach(r => { r.lit = false; r.orb.render.material = relicOffMat; r.sky.enabled = false; });
+    shards.forEach(s => { s.collected = false; s.mesh.enabled = true; });
+    applyTOD(W.timesOfDay[game.todIdx] || 'golden');
+    updateOverlay(); syncScene(0.016); updateHUD();
+  }
+  function updateOverlay() {
+    document.body.classList.toggle('mode-title', game.mode === 'title');
+    document.body.classList.toggle('mode-complete', game.mode === 'complete');
+    const ov = document.getElementById('overlay');
+    if (game.mode === 'playing') { ov.classList.add('hidden'); return; }
+    ov.classList.remove('hidden');
+    if (game.mode === 'title') {
+      document.getElementById('ov-kicker').textContent = 'PlayCanvas 2.25.0 · Seamless 140m Archipelago · 4 Biomes';
+      document.getElementById('ov-kicker').style.color = '#f2be6b';
+      document.getElementById('ov-title').textContent = 'CINDER & TIDE';
+      document.getElementById('ov-sub').textContent = "Roam a sun-washed volcanic archipelago in any order. Follow the stone causeways from Wayfarer's Camp to the Sun-Dial Lighthouse, Sunken Archway Pier, Basalt Standing Stones, and Terraced Olive Ruins. Gather wind-chime shards and ignite all four ancient Wayfinder Relics.";
+      document.getElementById('btn-start').textContent = 'Begin Voyage';
+    } else {
+      const m = Math.floor(game.elapsed / 60), s = Math.floor(game.elapsed % 60);
+      document.getElementById('ov-kicker').textContent = `Archipelago Rekindled · 4/4 Relics Lit · ${game.shards}/8 Shards`;
+      document.getElementById('ov-kicker').style.color = '#6ef5bf';
+      document.getElementById('ov-title').textContent = `VOYAGE COMPLETE · ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      document.getElementById('ov-sub').textContent = `Places discovered: ${game.discovered.size}/5 · Wind-Chime Shards: ${game.shards}/8 · Tide recoveries: ${game.recoveries}. Every beacon across the Aegean shines again. Press R to begin a fresh exploration.`;
+      document.getElementById('btn-start').textContent = 'Explore Again';
+    }
+  }
+  function igniteNearbyRelic() {
+    if (!game.nearRelic || game.nearRelic.lit) return false;
+    const r = game.nearRelic;
+    r.lit = true; r.orb.render.material = relicOnMat; r.sky.enabled = true;
+    game.relics++; game.nearRelic = null; document.getElementById('prompt').classList.remove('show'); sfxRelic();
+    showToast(`${r.cfg.name} lit (${game.relics}/4) — ${r.cfg.lore}`, 4.2);
+    if (game.relics >= 4) { game.mode = 'complete'; sfxWin(); updateOverlay(); }
+    updateHUD(); return true;
+  }
+
+  function simStep(dt) {
+    game.worldTime += dt;
+    // Animate ocean shimmer, rotating lighthouse beam, bobbing skiff, glowing relics & shards
+    waterMat.diffuseMapOffset.set((game.worldTime * 0.015) % 1, (game.worldTime * 0.011) % 1);
+    beamPivot.setEulerAngles(0, game.worldTime * 22, 0);
+    boat.setPosition(44.5, 0.16 + Math.sin(game.worldTime * 1.4) * 0.12, 9.0);
+    boat.setEulerAngles(Math.sin(game.worldTime * 1.1) * 2.5, 0, Math.cos(game.worldTime * 0.9) * 3.0);
+    flame.setLocalScale(0.46 + Math.sin(game.worldTime * 14) * 0.05, 0.72 + Math.cos(game.worldTime * 11) * 0.12, 0.46);
+    pennant.setEulerAngles(0, Math.sin(game.worldTime * 5) * 14, 0);
+    relics.forEach((r, i) => {
+      r.orb.setEulerAngles(game.worldTime * 32 + i * 20, game.worldTime * 48, 0);
+      r.orb.setPosition(r.x, r.y + 1.85 + Math.sin(game.worldTime * 2.4 + i) * 0.16, r.z);
+    });
+    shards.forEach((s, i) => {
+      if (!s.collected) {
+        s.mesh.setEulerAngles(45, game.worldTime * 68 + i * 30, 0);
+        s.mesh.setPosition(s.x, s.y + Math.sin(game.worldTime * 3.0 + i) * 0.18, s.z);
+      }
+    });
+    if (game.toastTimer > 0) { game.toastTimer -= dt; if (game.toastTimer <= 0) document.getElementById('toast').classList.remove('show'); }
+
+    if (game.mode !== 'playing') { syncScene(dt); return; }
+    game.elapsed += dt;
+    const kb = app.keyboard;
+    let mx = 0, mz = 0;
+    if (kb.isPressed(pc.KEY_W) || kb.isPressed(pc.KEY_UP))    mz -= 1;
+    if (kb.isPressed(pc.KEY_S) || kb.isPressed(pc.KEY_DOWN))  mz += 1;
+    if (kb.isPressed(pc.KEY_A) || kb.isPressed(pc.KEY_LEFT))  mx -= 1;
+    if (kb.isPressed(pc.KEY_D) || kb.isPressed(pc.KEY_RIGHT)) mx += 1;
+    if (kb.isPressed(pc.KEY_Q)) game.camYaw += 1.6 * dt;
+    if (kb.isPressed(pc.KEY_E)) game.camYaw -= 1.6 * dt;
+
+    const len = Math.hypot(mx, mz);
+    const sprinting = kb.isPressed(pc.KEY_SHIFT);
+    const maxSpd = sprinting ? 12.2 : 8.2;
+    if (len > 0) {
+      mx /= len; mz /= len;
+      const cos = Math.cos(game.camYaw), sin = Math.sin(game.camYaw);
+      const wx = mx * cos + mz * sin;
+      const wz = -mx * sin + mz * cos;
+      game.x += wx * maxSpd * dt; game.z += wz * maxSpd * dt;
+      game.facing = Math.atan2(-wx, -wz) * 180 / Math.PI;
+      game.speed = maxSpd; game.stride += maxSpd * dt * 1.45;
+      if (game.grounded) { game.stepCd -= dt; if (game.stepCd <= 0) { sfxStep(); game.stepCd = sprinting ? 0.24 : 0.34; } }
+    } else { game.speed = 0; }
+
+    // Terrain heightfield collision & jumping
+    const gy = surfaceY(game.x, game.z);
+    game.vy -= 24.0 * dt;
+    game.y += game.vy * dt;
+    if (game.y <= gy) { game.y = gy; game.vy = 0; game.grounded = true; } else { game.grounded = false; }
+
+    // Track last safe dry land point; gentle coastal recovery if wading into deep sea!
+    if (gy > 0.38) game.lastSafe = { x: game.x, z: game.z };
+    if (gy < -0.85 || Math.hypot(game.x, game.z) > 61.0) {
+      game.recoveries++;
+      game.x = game.lastSafe.x; game.z = game.lastSafe.z; game.y = surfaceY(game.x, game.z) + 0.3; game.vy = 0;
+      showToast('The tide sweeps you safely back to shore.', 2.2);
+    }
+
+    // Discover landmarks naturally
+    for (const lm of W.landmarks) {
+      if (Math.hypot(game.x - lm.x, game.z - lm.z) < lm.radius) {
+        game.curBiome = lm.name;
+        if (!game.discovered.has(lm.id)) {
+          game.discovered.add(lm.id);
+          showToast(`Discovered: ${lm.name} (${game.discovered.size}/5)`, 3.2);
+        }
+      }
+    }
+    // Collect nearby Wind-Chime Shards
+    for (const s of shards) {
+      if (!s.collected && Math.hypot(game.x - s.x, game.z - s.z) < 2.15 && Math.abs(game.y - (s.y - 1.35)) < 2.6) {
+        s.collected = true; s.mesh.enabled = false; game.shards++; sfxShard();
+        showToast(`Wind-Chime Shard collected (${game.shards}/8)`, 2.0);
+      }
+    }
+    // Detect nearby unlit Wayfinder Relic
+    game.nearRelic = null;
+    for (const r of relics) {
+      if (!r.lit && Math.hypot(game.x - r.x, game.z - r.z) < 3.6) { game.nearRelic = r; break; }
+    }
+    const pr = document.getElementById('prompt');
+    if (game.nearRelic && game.mode === 'playing') { pr.textContent = `Press F · Ignite ${game.nearRelic.cfg.name}`; pr.classList.add('show'); }
+    else { pr.classList.remove('show'); }
+
+    syncScene(dt); updateHUD();
+  }
+
+  function syncScene(dt) {
+    player.setPosition(game.x, game.y, game.z);
+    player.setEulerAngles(0, game.facing, 0);
+    const moving = game.speed > 0.1 && game.mode === 'playing';
+    const s = moving ? Math.sin(game.stride) : 0;
+    torso.setLocalPosition(0, 1.0 + (moving ? Math.abs(Math.cos(game.stride)) * 0.05 : Math.sin(game.worldTime * 2) * 0.015), 0);
+    legL.setLocalEulerAngles(s * 38, 0, 0); legR.setLocalEulerAngles(-s * 38, 0, 0);
+    armL.setLocalEulerAngles(-s * 32, 0, -6); armR.setLocalEulerAngles(s * 32, 0, 6);
+    const wAmp = moving ? 10 : 4;
+    sc1.setLocalEulerAngles(moving ? 14 : 6, Math.sin(game.worldTime * 6) * wAmp, 0);
+    sc2.setLocalEulerAngles(Math.sin(game.worldTime * 6 - 1.1) * wAmp * 0.9, Math.cos(game.worldTime * 5) * wAmp, 0);
+    sc3.setLocalEulerAngles(Math.sin(game.worldTime * 6 - 2.2) * wAmp * 1.2, Math.sin(game.worldTime * 5 - 1.2) * wAmp, 0);
+
+    if (camOverride) {
+      camera.setPosition(camOverride.px, camOverride.py, camOverride.pz);
+      camera.lookAt(camOverride.lx, camOverride.ly, camOverride.lz);
+      camera.camera.fov = camOverride.fov || 46; return;
+    }
+    if (game.mode === 'title') {
+      // Sweeping golden-hour hero vista showing Hub, Camp, Wayfarer, Causeway & Lighthouse unobstructed!
+      camera.setPosition(14.5, 9.2, 13.8);
+      camera.lookAt(0.0, 4.8, -22.0);
+      camera.camera.fov = 48; return;
+    }
+    if (game.mode === 'complete') {
+      const a = game.worldTime * 0.14;
+      camera.setPosition(Math.cos(a) * 28, 17.0, Math.sin(a) * 28);
+      camera.lookAt(0, 4.0, -4.0);
+      camera.camera.fov = 50; return;
+    }
+    const cx = game.x + Math.sin(game.camYaw) * 11.4;
+    const cz = game.z + Math.cos(game.camYaw) * 11.4;
+    camera.setPosition(cx, Math.max(game.y + 4.8, surfaceY(cx, cz) + 2.2), cz);
+    camera.lookAt(game.x, game.y + 1.5, game.z);
+    camera.camera.fov = 46;
+  }
+
+  function updateHUD() {
+    document.getElementById('st-relics').textContent = `${game.relics}/4`;
+    document.getElementById('st-shards').textContent = `${game.shards}/8`;
+    document.getElementById('st-places').textContent = `${game.discovered.size}/5`;
+    const m = Math.floor(game.elapsed / 60), s = Math.floor(game.elapsed % 60);
+    document.getElementById('st-time').textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    document.getElementById('hud-biome').textContent = game.mode === 'complete'
+      ? 'Archipelago Rekindled · All 4 Beacons Lit'
+      : `${game.curBiome} · ${game.speed > 9 ? 'Sprint' : game.speed > 0.1 ? 'Explore' : 'Idle'}`;
+
+    // Compass bearing strip (tracks active camera yaw even during cinematic overrides!)
+    const activeYaw = camOverride ? Math.atan2(-(camOverride.lx - camOverride.px), -(camOverride.lz - camOverride.pz)) : game.camYaw;
+    const c = document.getElementById('compass');
+    const norm = a => ((a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+    let html = '';
+    [['N', 0], ['E', -Math.PI/2], ['S', Math.PI], ['W', Math.PI/2]].forEach(([lbl, a]) => {
+      const d = norm(a - activeYaw);
+      if (Math.abs(d) < 1.35) html += `<span class="c-mark" style="left:${150 - d * 105}px">${lbl}</span>`;
+    });
+    relics.forEach(r => {
+      const bearing = Math.atan2(-(r.x - game.x), -(r.z - game.z));
+      const d = norm(bearing - activeYaw);
+      if (Math.abs(d) < 1.35) html += `<span class="c-pin ${r.lit ? 'lit' : ''}" style="left:${150 - d * 105}px"></span>`;
+    });
+    c.innerHTML = html;
+
+    // Update SVG Minimap
+    document.getElementById('minimap-wrap').classList.toggle('hidden', !game.mapOpen);
+    document.getElementById('mm-shards').innerHTML = shards.filter(sh => !sh.collected)
+      .map(sh => `<circle cx="${sh.x}" cy="${sh.z}" r="1.9" fill="#5ce6f5"/>`).join('');
+    document.getElementById('mm-relics').innerHTML = relics
+      .map(r => `<rect x="${r.x-2.8}" y="${r.z-2.8}" width="5.6" height="5.6" transform="rotate(45 ${r.x} ${r.z})" fill="${r.lit ? '#2bd494' : '#f2b644'}" stroke="#1a212a" stroke-width="0.9"/>`).join('');
+    document.getElementById('mm-player').setAttribute('transform', `translate(${game.x},${game.z}) rotate(${-game.facing})`);
+  }
+
+  window.addEventListener('keydown', e => {
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+    ensureAudio();
+    if (e.code === 'KeyR') resetGame('playing');
+    if (e.code === 'Enter' && game.mode !== 'playing') { resetGame('playing'); return; }
+    if (e.code === 'Space' && game.mode === 'playing' && game.grounded) { game.vy = 9.2; game.grounded = false; }
+    if (e.code === 'KeyF' && game.mode === 'playing') igniteNearbyRelic();
+    if (e.code === 'KeyT') { game.todIdx = (game.todIdx + 1) % W.timesOfDay.length; applyTOD(W.timesOfDay[game.todIdx]); }
+    if (e.code === 'KeyM') { game.mapOpen = !game.mapOpen; updateHUD(); }
+  });
+  document.getElementById('btn-start').addEventListener('click', () => { ensureAudio(); resetGame('playing'); });
+
+  window.__CINDER__ = {
+    getState: () => ({
+      mode: game.mode, elapsed: game.elapsed, x: game.x, y: game.y, z: game.z,
+      camYaw: game.camYaw, facing: game.facing, relics: game.relics, shards: game.shards,
+      discovered: Array.from(game.discovered), curBiome: game.curBiome,
+      recoveries: game.recoveries, tod: W.timesOfDay[game.todIdx], mapOpen: game.mapOpen,
+      nearRelic: game.nearRelic ? game.nearRelic.cfg.id : null,
+      relicCoords: relics.map(r => ({ id: r.cfg.id, x: r.x, z: r.z, lit: r.lit })),
+    }),
+    start: () => resetGame('playing'),
+    restart: () => resetGame('playing'),
+    setPos: (x, z) => { game.x = x; game.z = z; game.y = surfaceY(x, z); game.vy = 0; game.grounded = true; syncScene(0.016); updateHUD(); },
+    jump: () => { if (game.grounded) { game.vy = 9.2; game.grounded = false; } },
+    interact: () => igniteNearbyRelic(),
+    cycleTOD: () => { game.todIdx = (game.todIdx + 1) % W.timesOfDay.length; applyTOD(W.timesOfDay[game.todIdx]); app.render(); },
+    step: (sec) => { const n = Math.ceil(sec / 0.016); for (let i = 0; i < n; i++) simStep(0.016); },
+    setCamera: (px, py, pz, lx, ly, lz, fov = 46) => { camOverride = { px, py, pz, lx, ly, lz, fov }; camera.setPosition(px, py, pz); camera.lookAt(lx, ly, lz); camera.camera.fov = fov; updateHUD(); app.render(); },
+    clearCamera: () => { camOverride = null; syncScene(0.016); app.render(); },
+  };
+
+  resetGame('title');
+  app.on('update', dt => simStep(Math.min(0.05, dt)));
+  app.start();
+})();
+</script>
+</body>
+</html>

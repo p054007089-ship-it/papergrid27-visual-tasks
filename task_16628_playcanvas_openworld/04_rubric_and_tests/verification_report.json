@@ -1,0 +1,33 @@
+{
+  "engine": "PlayCanvas 2.25.0 (MIT, offline bundled)",
+  "console_errors": 0,
+  "error_samples": [],
+  "real_ai_elapsed_sec": 19.26,
+  "real_ai_relics": 4,
+  "real_ai_shards": 4,
+  "real_ai_discovered": [
+    "hub",
+    "north_lighthouse",
+    "east_pier",
+    "south_mesa",
+    "west_ruins"
+  ],
+  "real_ai_recoveries": 0,
+  "tod_after_toggle": "dusk",
+  "checks": {
+    "playcanvas_loaded_title": true,
+    "free_movement_wasd": true,
+    "camera_orbit_qe": true,
+    "jump_on_terrain": true,
+    "water_boundary_recovery": true,
+    "shard_collection": true,
+    "landmark_discovery": true,
+    "relic_activation": true,
+    "complete_all_relics_and_tod": true,
+    "restart_resets_cleanly": true
+  },
+  "passed": 10,
+  "total": 10,
+  "all_passed": true,
+  "elapsed_s": 6.2
+}
