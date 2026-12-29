@@ -2,7 +2,7 @@
   "engine": "PlayCanvas 2.25.0 (MIT, offline bundled)",
   "console_errors": 0,
   "error_samples": [],
-  "real_ai_finish_sec": 12.86,
+  "real_ai_finish_sec": 12.85,
   "real_ai_medal": "S",
   "real_ai_checkpoints": 7,
   "checks": {
@@ -20,5 +20,5 @@
   "passed": 10,
   "total": 10,
   "all_passed": true,
-  "elapsed_s": 9.1
+  "elapsed_s": 25.0
 }

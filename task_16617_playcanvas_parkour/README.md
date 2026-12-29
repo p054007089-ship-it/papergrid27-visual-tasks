@@ -15,9 +15,9 @@ Complete, offline-runnable **daylight brutalist rooftop 3D parkour speedrun game
 - **`R`**: Instant clean restart from `00.00s`.
 
 ## Verification & Honest Scope
-- **Automated Playwright E2E Suite (`04_rubric_and_tests/verify_parkour.py`)**: **`10 / 10` checks passed**, `0` console errors (`playcanvas_loaded_title`, `steering_moves_runner`, `jump_and_double_jump`, `boost_accelerates_speed`, `upright_hits_barrier`, `slide_clears_barrier`, `jump_pad_launches`, `checkpoint_and_fall_respawn`, `finish_victory_medal`, `restart_resets_cleanly`). Real continuous pure-keyboard AI playthrough completes all `7/7` checkpoints in **`12.86s` (`MEDAL S`, `3.31s` ahead of ghost, peak `21.3 m/s`, `6` boosts, `0` stumbles, `0` falls)**.
-- **Visual Blind Review**: **`89 / 100 PASS`** (`21/23/24/21`, `0` blockers — climbed `55 REJECT → 83 PASS → 89 PASS`, recorded in `05_provenance/REVISION_LOG.md`).
-- **Honest Disclosed Limitations**: Character rig uses stylized minimalist geometry (not skeletal skinning); extended vermilion shoe briefly aligns hue-wise over the red guide line during slides; finish arch uprights crop above frame at close finish angle; extended human playtesting & external speaker listening remain `NOT_VERIFIED`.
+- **Automated Playwright E2E Suite (`04_rubric_and_tests/verify_parkour.py`)**: **`10 / 10` checks passed**, `0` console errors (`playcanvas_loaded_title`, `steering_moves_runner`, `jump_and_double_jump`, `boost_accelerates_speed`, `upright_hits_barrier`, `slide_clears_barrier`, `jump_pad_launches`, `checkpoint_and_fall_respawn`, `finish_victory_medal`, `restart_resets_cleanly`). Real continuous pure-keyboard AI playthrough completes all `7/7` checkpoints in **`12.85s` (`MEDAL S`, `3.32s` ahead of ghost, peak `21.3 m/s`, `6` boosts, `0` stumbles, `0` falls)**.
+- **Visual Blind Review**: **`89 / 100 PASS`** (`21/23/24/21`, `0` blockers — climbed `55 REJECT → 83 PASS → 89 PASS`, plus `v0.7` cyan-shoe & full-gantry finish framing polish recorded in `05_provenance/REVISION_LOG.md`).
+- **Honest Disclosed Limitations**: Character rig uses stylized minimalist geometry (not skeletal skinning); extended human playtesting & external speaker listening remain `NOT_VERIFIED`.
 
 ## Directory Layout
 ```text

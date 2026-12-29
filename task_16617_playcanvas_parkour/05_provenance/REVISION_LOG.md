@@ -18,3 +18,7 @@
   - Upgraded brass spring jump-pad texture to `512px` with inset bronze frame trim and brightened finish eyebrow contrast (`#6ef5bf`).
   - Final Playwright E2E verified **`10/10` PASS, `0` console errors, `12.86s` (`MEDAL S`, `7/7` checkpoints, `21.3 m/s` peak, `6` boosts, `0` stumbles, `0` falls)**.
   - Remaining non-blocking notes: stylized minimalist silhouette rig; occasional hue overlap between vermilion shoe and red guide line during slides; tall black finish uprights crop above close finish camera; extended human playtesting & external speaker listening remain `NOT_VERIFIED`.
+- **v0.7 Final Visual Harmony Polish**:
+  - Updated player kinetic running shoes from vermilion to electric cyan (`#14b8e6`) harmonizing with cyan boost chevrons, checkpoint LEDs, and ghost pacer — eliminating hue overlap against the red guide line during power-slides.
+  - Proportioned finish spire gantry to `6.2m` and pulled finish camera back (`z+15.8`, `fov 48`) so the entire black-and-emerald finish arch crossbar frames cleanly with zero top clipping.
+  - Final Playwright E2E re-verified **`10/10` PASS, `0` console errors, `12.85s` (`MEDAL S`, `3.32s` ahead of ghost, `7/7` checkpoints, `21.3 m/s` peak, `6` boosts, `0` stumbles, `0` falls)**.
