@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AETHER LOTUS — PlayCanvas 3D Bullet-Hell Arena</title>
+<style>
+  :root {
+    --gold: #dfb052;
+    --vermilion: #ff4b3a;
+    --jade: #28f0d8;
+    --ink: #f4eee2;
+    --muted: rgba(232, 224, 208, 0.72);
+    --lacquer: rgba(14, 18, 28, 0.86);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0d121e; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Inter", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #application-canvas { display: block; width: 100vw; height: 100vh; }
+
+  body.mode-title .hud-tl, body.mode-title .hud-tr, body.mode-title .boss-wrap, body.mode-title .hud-bottom { opacity: 0; pointer-events: none; }
+  body.mode-end .hud-bottom, body.mode-end .boss-wrap { opacity: 0; pointer-events: none; transition: none; }
+  .hud-tl, .hud-tr, .boss-wrap, .hud-bottom { transition: opacity 0.18s; }
+
+  .hud-tl {
+    position: fixed; top: 18px; left: 22px; z-index: 12; pointer-events: none;
+    background: var(--lacquer); border-top: 2px solid var(--gold); padding: 8px 14px;
+    backdrop-filter: blur(10px); box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+  }
+  .eyebrow { font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--gold); font-weight: 700; }
+  .brand { font-family: Georgia, "Times New Roman", serif; font-size: 19px; letter-spacing: 0.12em; color: var(--ink); line-height: 1.15; }
+  .subline { margin-top: 2px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #ff8e7a; font-weight: 700; }
+
+  .boss-wrap {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 12; pointer-events: none;
+    width: min(410px, 36vw); background: var(--lacquer); border-top: 2px solid var(--vermilion);
+    padding: 7px 12px 9px; backdrop-filter: blur(10px); box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+  }
+  .boss-head { display: flex; justify-content: space-between; font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; margin-bottom: 5px; }
+  .boss-head strong { color: var(--ink); font-weight: 800; }
+  .boss-head span { color: var(--gold); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hp-track { position: relative; height: 8px; background: rgba(255,255,255,0.12); overflow: hidden; }
+  .hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ff3e2d, #ff9933, #f2cf66); transition: width 0.06s linear; }
+  .hp-notch { position: absolute; top: 0; bottom: 0; width: 2px; background: #0d121e; }
+
+  .hud-tr {
+    position: fixed; top: 18px; right: 22px; z-index: 12; pointer-events: none;
+    display: flex; gap: 14px; padding: 8px 15px; background: var(--lacquer);
+    border-top: 2px solid var(--gold); backdrop-filter: blur(10px); font-variant-numeric: tabular-nums;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+  }
+  .stat { text-align: right; }
+  .stat-k { font-size: 8px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .stat-v { font-size: 15px; font-weight: 800; color: var(--ink); line-height: 1.15; }
+  .stat-v.jade { color: var(--jade); }
+  .stat-v.gold { color: var(--gold); }
+  .stat-v.red { color: #ff6b57; }
+
+  .hud-bottom {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 12; pointer-events: none;
+    display: flex; gap: 13px; padding: 6px 15px; background: rgba(10, 14, 22, 0.86);
+    color: rgba(244, 238, 226, 0.90); font-size: 9.5px; letter-spacing: 0.13em; text-transform: uppercase;
+    white-space: nowrap; border: 1px solid rgba(223,176,82,0.22); backdrop-filter: blur(8px);
+  }
+  .hud-bottom kbd { font-family: inherit; font-weight: 700; color: #fff; border: 1px solid rgba(255,255,255,0.34); padding: 1px 5px; margin-right: 3px; font-size: 9px; }
+
+  .banner {
+    position: fixed; inset: 0; z-index: 30; display: flex; justify-content: space-between; align-items: flex-end;
+    padding: 0 44px 32px; gap: 28px;
+    background: linear-gradient(to top, rgba(8, 11, 18, 0.92) 0%, rgba(8, 11, 18, 0.60) 20%, rgba(8, 11, 18, 0.0) 44%);
+  }
+  .banner.hidden { opacity: 0; pointer-events: none; }
+  .b-copy { max-width: 780px; }
+  .b-kicker { font-size: 10px; letter-spacing: 0.26em; text-transform: uppercase; color: var(--gold); font-weight: 700; margin-bottom: 5px; }
+  .b-title { font-family: Georgia, "Times New Roman", serif; font-size: clamp(30px, 4vw, 48px); font-weight: 400; letter-spacing: 0.10em; line-height: 1.05; margin-bottom: 7px; white-space: nowrap; }
+  .b-sub { font-size: 13px; color: rgba(240, 232, 218, 0.88); line-height: 1.48; }
+  .cta {
+    cursor: pointer; background: var(--vermilion); color: #fff; border: none;
+    padding: 13px 30px; font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+    white-space: nowrap; transition: background 0.14s, transform 0.14s;
+  }
+  .cta:hover { background: #ff6755; transform: translateY(-1px); }
+</style>
+</head>
+<body class="mode-title">
+<canvas id="application-canvas"></canvas>
+
+<div class="hud-tl">
+  <div class="eyebrow">PlayCanvas 2.25 &middot; Kintsugi Arena</div>
+  <div class="brand">AETHER LOTUS</div>
+  <div class="subline" id="hud-phase">Phase I &middot; Dual Spiral Garden</div>
+</div>
+
+<div class="boss-wrap">
+  <div class="boss-head"><strong>CHRYSANTHEMUM-IX</strong><span id="boss-pct">PHASE I &middot; 100%</span></div>
+  <div class="hp-track">
+    <div class="hp-fill" id="boss-hp"></div>
+    <div class="hp-notch" style="left:33.3%"></div>
+    <div class="hp-notch" style="left:66.6%"></div>
+  </div>
+</div>
+
+<div class="hud-tr">
+  <div class="stat"><div class="stat-k">Score</div><div class="stat-v" id="st-score">0</div></div>
+  <div class="stat"><div class="stat-k">Mult</div><div class="stat-v gold" id="st-mult">1.0&times;</div></div>
+  <div class="stat"><div class="stat-k">Graze</div><div class="stat-v jade" id="st-graze">0</div></div>
+  <div class="stat"><div class="stat-k">Shield</div><div class="stat-v red" id="st-hp">&#9670;&#9670;&#9670;</div></div>
+  <div class="stat"><div class="stat-k">Bomb</div><div class="stat-v gold" id="st-bomb">&#9672;&#9672;&#9672;</div></div>
+  <div class="stat"><div class="stat-k">Time</div><div class="stat-v" id="st-time">00.0</div></div>
+</div>
+
+<div class="hud-bottom">
+  <span><kbd>WASD</kbd>Weave</span>
+  <span><kbd>Shift</kbd>Focus + Tight Fire</span>
+  <span><kbd>Space</kbd>Fire</span>
+  <span><kbd>X</kbd>Kintsugi Bomb</span>
+  <span><kbd>Z</kbd>Auto-Fire</span>
+  <span><kbd>R</kbd>Restart</span>
+</div>
+
+<div class="banner" id="overlay">
+  <div class="b-copy">
+    <div class="b-kicker" id="ov-kicker">3-Phase Boss Danmaku &middot; Graze Multiplier &middot; Bullet-Cancel Pulse</div>
+    <div class="b-title" id="ov-title">AETHER LOTUS</div>
+    <div class="b-sub" id="ov-sub">Pilot the porcelain crane craft across a moonlit kintsugi sanctuary. Weave vermilion lotus spirals and amber spear curtains, hold Shift to focus your cyan core for tight grazing, and trigger X to shatter bullets into golden sparks.</div>
+  </div>
+  <button class="cta" id="btn-start">Enter Sanctuary</button>
+</div>
+
+<script src="../02_input_assets/playcanvas.min.js"></script>
+<script src="../02_input_assets/boss_patterns.js"></script>
+<script>
+(() => {
+  'use strict';
+  const CFG = window.AETHER_CONFIG;
+  const canvas = document.getElementById('application-canvas');
+
+  // ---------- PROCEDURAL TEXTURES (seeded PRNG — zero diagonal modulo lines!) ----------
+  function makeRng(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+  function makeTex(device, size, drawFn) {
+    const c = document.createElement('canvas'); c.width = size; c.height = size;
+    drawFn(c.getContext('2d'), size);
+    const t = new pc.Texture(device, { width: size, height: size, format: pc.PIXELFORMAT_RGBA8, mipmaps: true, addressU: pc.ADDRESS_CLAMP_TO_EDGE, addressV: pc.ADDRESS_CLAMP_TO_EDGE });
+    t.srgb = true; t.setSource(c); return t;
+  }
+  function makeMat(col, metal = 0.0, gloss = 0.35, emit = null, emitInt = 1.0, op = 1.0, additive = false) {
+    const m = new pc.StandardMaterial();
+    m.diffuse = new pc.Color(...col);
+    m.useMetalness = true; m.metalness = metal; m.gloss = gloss;
+    if (emit) { m.emissive = new pc.Color(...emit); m.emissiveIntensity = emitInt; }
+    if (op < 1.0 || additive) {
+      m.opacity = op; m.blendType = additive ? pc.BLEND_ADDITIVE : pc.BLEND_NORMAL; m.depthWrite = false;
+    }
+    m.update(); return m;
+  }
+
+  // ---------- WEB AUDIO ----------
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  function tone(f0, f1, dur, vol = 0.05, type = 'sine', delay = 0) {
+    if (!audioCtx) return;
+    const t0 = audioCtx.currentTime + delay;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t0 + dur);
+    g.gain.setValueAtTime(0.001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  const sfxShot  = () => tone(920, 480, 0.045, 0.018, 'triangle');
+  const sfxGraze = () => tone(1560, 2100, 0.055, 0.022, 'sine');
+  const sfxBomb  = () => { tone(240, 62, 0.65, 0.14, 'sawtooth'); tone(660, 1320, 0.55, 0.09, 'triangle', 0.04); };
+  const sfxHit   = () => tone(180, 55, 0.30, 0.13, 'sawtooth');
+  const sfxPhase = () => { [440, 554, 659].forEach((f, i) => tone(f, f * 1.02, 0.45, 0.07, 'triangle', i * 0.07)); };
+  const sfxWin   = () => { [392, 494, 587, 784, 1046].forEach((f, i) => tone(f, f * 1.01, 0.72, 0.08, 'sine', i * 0.09)); };
+
+  // ---------- INIT PLAYCANVAS 2.25 ----------
+  const app = new pc.Application(canvas, {
+    graphicsDeviceOptions: { antialias: true, alpha: false, preserveDrawingBuffer: true },
+    keyboard: new pc.Keyboard(window),
+  });
+  app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
+  app.setCanvasResolution(pc.RESOLUTION_AUTO);
+  window.addEventListener('resize', () => app.resizeCanvas());
+
+  app.scene.toneMapping = pc.TONEMAP_ACES;
+  app.scene.exposure = 1.06;
+  app.scene.ambientLight = new pc.Color(0.24, 0.28, 0.40);
+  app.scene.fog.type = pc.FOG_EXP2;
+  app.scene.fog.color = new pc.Color(0.055, 0.075, 0.125);
+  app.scene.fog.density = 0.011;
+
+  const moon = new pc.Entity('MoonKey');
+  moon.addComponent('light', {
+    type: 'directional', color: new pc.Color(0.86, 0.90, 1.0), intensity: 1.35,
+    castShadows: true, shadowResolution: 2048, shadowDistance: 56, shadowBias: 0.16, normalOffsetBias: 0.18, shadowType: pc.SHADOW_PCF3,
+  });
+  moon.setEulerAngles(68, 22, 0); app.root.addChild(moon);
+
+  const warmRim = new pc.Entity('WarmRim');
+  warmRim.addComponent('light', { type: 'directional', color: new pc.Color(1.0, 0.70, 0.44), intensity: 0.55, castShadows: false });
+  warmRim.setEulerAngles(26, -152, 0); app.root.addChild(warmRim);
+
+  const camera = new pc.Entity('Camera');
+  camera.addComponent('camera', { clearColor: new pc.Color(0.055, 0.075, 0.125), fov: 44, farClip: 320 });
+  app.root.addChild(camera);
+
+  // ---------- PROCEDURAL KINTSUGI SLATE MANDALA FLOOR (1024px!) ----------
+  const floorTex = makeTex(app.graphicsDevice, 1024, (g, s) => {
+    const c = s / 2, rnd = makeRng(2026);
+    g.fillStyle = '#141a26'; g.fillRect(0, 0, s, s);
+    // Subtle dark slate aggregate grain
+    for (let i = 0; i < 6000; i++) {
+      g.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.028)' : 'rgba(6,8,14,0.18)';
+      g.fillRect(rnd() * s, rnd() * s, 2 + rnd() * 3, 2 + rnd() * 3);
+    }
+    // Concentric stone slab rings + muted kintsugi gold seams
+    const rings = [0.47, 0.41, 0.31, 0.21, 0.11];
+    rings.forEach((rk, idx) => {
+      g.strokeStyle = idx === 0 ? 'rgba(223,176,82,0.85)' : idx === 2 ? 'rgba(223,176,82,0.48)' : 'rgba(223,176,82,0.28)';
+      g.lineWidth = idx === 0 ? 10 : idx === 2 ? 4 : 2.5;
+      g.beginPath(); g.arc(c, c, s * rk, 0, Math.PI * 2); g.stroke();
+    });
+    // 16 subtle radial stone seams + 8 golden temple spokes
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      g.strokeStyle = i % 2 === 0 ? 'rgba(223,176,82,0.26)' : 'rgba(10,14,22,0.65)';
+      g.lineWidth = i % 2 === 0 ? 3 : 2;
+      g.beginPath(); g.moveTo(c + Math.cos(a) * s * 0.11, c + Math.sin(a) * s * 0.11); g.lineTo(c + Math.cos(a) * s * 0.47, c + Math.sin(a) * s * 0.47); g.stroke();
+    }
+    // Organic kintsugi gold veins healed across outer slate
+    for (let k = 0; k < 10; k++) {
+      let a = rnd() * Math.PI * 2, r = s * (0.14 + rnd() * 0.22);
+      g.strokeStyle = 'rgba(228,182,84,0.40)'; g.lineWidth = 2; g.beginPath(); g.moveTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
+      for (let st = 0; st < 6; st++) { a += (rnd() - 0.5) * 0.22; r += s * 0.028; g.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r); }
+      g.stroke();
+    }
+    // Subtle dark outer octagonal mandala petal motif around boss sanctuary
+    g.strokeStyle = 'rgba(255, 86, 68, 0.22)'; g.lineWidth = 3;
+    for (let p = 0; p < 8; p++) {
+      const a = (p / 8) * Math.PI * 2;
+      g.beginPath(); g.ellipse(c + Math.cos(a) * s * 0.06, c + Math.sin(a) * s * 0.06, s * 0.04, s * 0.018, a, 0, Math.PI * 2); g.stroke();
+    }
+  });
+
+  const floorMat = new pc.StandardMaterial();
+  floorMat.diffuseMap = floorTex; floorMat.useMetalness = true; floorMat.metalness = 0.08; floorMat.gloss = 0.24; floorMat.update();
+  const pondMat = makeMat([0.04, 0.06, 0.11], 0.25, 0.85); // Opaque deep indigo reflection basin
+  const goldMat = makeMat([0.86, 0.66, 0.28], 0.90, 0.78, [0.70, 0.50, 0.16], 0.18);
+  const ivoryMat = makeMat([0.92, 0.88, 0.82], 0.06, 0.68);
+  const darkStone = makeMat([0.16, 0.19, 0.25], 0.10, 0.30);
+  const lanternMat = makeMat([1.0, 0.76, 0.36], 0.0, 0.5, [1.0, 0.68, 0.24], 1.55);
+  const coreBossMat = makeMat([1.0, 0.28, 0.22], 0.2, 0.85, [1.0, 0.24, 0.18], 1.9);
+  const flashMat = makeMat([1.0, 0.96, 0.88], 0.0, 0.9, [1.0, 0.95, 0.85], 2.2);
+  const vermBulletMat = makeMat([1.0, 0.28, 0.22], 0.0, 0.8, [1.0, 0.22, 0.16], 1.9);
+  const whiteCoreMat  = makeMat([1.0, 0.98, 0.94], 0.0, 0.9, [1.0, 0.96, 0.92], 2.4);
+  const amberSpearMat = makeMat([1.0, 0.74, 0.18], 0.0, 0.85, [1.0, 0.68, 0.14], 1.85);
+  const jadeShotMat   = makeMat([0.16, 0.95, 0.84], 0.0, 0.9, [0.16, 0.92, 0.82], 1.95);
+  const vermTrimMat   = makeMat([0.88, 0.26, 0.20], 0.08, 0.55);
+  const focusRingMat  = makeMat([0.20, 0.96, 0.88], 0.0, 0.9, [0.20, 0.96, 0.88], 1.8, 0.65);
+  const shockRingMat = new pc.StandardMaterial();
+  shockRingMat.useLighting = false; shockRingMat.emissive = new pc.Color(1.0, 0.74, 0.24);
+  shockRingMat.diffuse = new pc.Color(1.0, 0.74, 0.24);
+  shockRingMat.opacity = 0.78; shockRingMat.blendType = pc.BLEND_NORMAL; shockRingMat.depthWrite = false; shockRingMat.cull = pc.CULLFACE_NONE; shockRingMat.update();
+  const shockEchoMat = new pc.StandardMaterial();
+  shockEchoMat.useLighting = false; shockEchoMat.emissive = new pc.Color(1.0, 0.84, 0.42);
+  shockEchoMat.diffuse = new pc.Color(1.0, 0.84, 0.42);
+  shockEchoMat.opacity = 0.42; shockEchoMat.blendType = pc.BLEND_NORMAL; shockEchoMat.depthWrite = false; shockEchoMat.cull = pc.CULLFACE_NONE; shockEchoMat.update();
+  const sparkMat = makeMat([1.0, 0.86, 0.42], 0.0, 0.9, [1.0, 0.82, 0.30], 2.5);
+
+  // Helper: Flat crisp ring mesh (zero blurry sprites!)
+  function makeRingMesh(rIn, rOut, segs = 64) {
+    const pos = [], idx = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      pos.push(ca * rIn, 0, sa * rIn, ca * rOut, 0, sa * rOut);
+      if (i < segs) { const b = i * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+    }
+    const m = new pc.Mesh(app.graphicsDevice);
+    m.setPositions(pos); m.setIndices(idx); m.setNormals(pc.calculateNormals(pos, idx)); m.update(); return m;
+  }
+
+  // Build Circular Sanctuary Arena & Deep Indigo Pond
+  const pond = new pc.Entity('Pond');
+  pond.addComponent('render', { type: 'plane', material: pondMat, castShadows: false, receiveShadows: false });
+  pond.setPosition(0, -0.75, 0); pond.setLocalScale(280, 1, 280); app.root.addChild(pond);
+
+  const arena = new pc.Entity('ArenaDeck');
+  arena.addComponent('render', { type: 'cylinder', material: floorMat, castShadows: false, receiveShadows: true });
+  arena.setPosition(0, -0.25, 0); arena.setLocalScale(37.6, 0.5, 37.6); app.root.addChild(arena);
+
+  // Brass raised outer curb ring framing the 35m arena
+  const curb = new pc.Entity('CurbRing');
+  curb.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(17.7, 18.6, 72), goldMat)], castShadows: false, receiveShadows: true });
+  curb.setPosition(0, 0.04, 0); app.root.addChild(curb);
+
+  // 8 Sculpted Japanese Stone Shrine Lantern Pillars
+  function addBox(par, t, x, y, z, sx, sy, sz, mat, sh = true, rx = 0, ry = 0, rz = 0) {
+    const e = new pc.Entity(); e.addComponent('render', { type: t, material: mat, castShadows: sh, receiveShadows: true });
+    e.setLocalPosition(x, y, z); e.setLocalScale(sx, sy, sz); if (rx || ry || rz) e.setEulerAngles(rx, ry, rz); par.addChild(e); return e;
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const lx = Math.cos(a) * 19.6, lz = Math.sin(a) * 19.6;
+    const lRoot = new pc.Entity(`Lantern_${i}`); lRoot.setPosition(lx, 0, lz); lRoot.setEulerAngles(0, -a * 57.3, 0); app.root.addChild(lRoot);
+    const castL = (lz < 8.0); // keep foreground brass curb free of muddy lantern shadow smudges!
+    addBox(lRoot, 'box', 0, 1.35, 0, 0.85, 2.7, 0.85, darkStone, castL);
+    addBox(lRoot, 'box', 0, 2.85, 0, 1.35, 0.24, 1.35, goldMat, castL);
+    addBox(lRoot, 'box', 0, 3.45, 0, 0.92, 1.0, 0.92, lanternMat, false);
+    addBox(lRoot, 'cone', 0, 4.35, 0, 2.15, 0.85, 2.15, darkStone, castL);
+    addBox(lRoot, 'sphere', 0, 4.88, 0, 0.34, 0.34, 0.34, goldMat, false);
+    if (i % 2 === 0) {
+      const pt = new pc.Entity(); pt.addComponent('light', { type: 'point', color: new pc.Color(1.0, 0.68, 0.30), intensity: 1.8, range: 13 });
+      pt.setLocalPosition(0, 3.6, 0); lRoot.addChild(pt);
+    }
+  }
+
+  // ---------- BOSS: CHRYSANTHEMUM-IX (Porcelain & Gold Sacred Lotus Automaton) ----------
+  const bossRoot = new pc.Entity('Boss');
+  bossRoot.setPosition(CFG.boss.x, 2.3, CFG.boss.z); app.root.addChild(bossRoot);
+  const bossCore = addBox(bossRoot, 'sphere', 0, 0, 0, 2.0, 2.0, 2.0, coreBossMat, true);
+  // Outer 8-petal sculpted porcelain lotus ring (pointed gold-ribbed tips!)
+  const outerRing = new pc.Entity('BossOuter'); bossRoot.addChild(outerRing);
+  for (let i = 0; i < 8; i++) {
+    const p = new pc.Entity(); outerRing.addChild(p); p.setEulerAngles(0, i * 45, 0);
+    addBox(p, 'box', 0, 0.16, 2.35, 1.02, 0.22, 1.85, ivoryMat, true, -18, 0, 0);
+    addBox(p, 'cone', 0, 0.44, 3.80, 1.02, 1.45, 0.24, ivoryMat, true, 72, 0, 0); // pointed ceramic petal tip!
+    addBox(p, 'box', 0, 0.30, 2.85, 0.18, 0.20, 2.15, goldMat, false, -18, 0, 0);  // gold kintsugi spine!
+  }
+  // Inner counter-rotating gold kintsugi gear ring
+  const innerRing = new pc.Entity('BossInner'); bossRoot.addChild(innerRing);
+  for (let i = 0; i < 6; i++) {
+    const p = new pc.Entity(); innerRing.addChild(p); p.setEulerAngles(0, i * 60, 0);
+    addBox(p, 'box', 0, 0.55, 1.55, 0.42, 0.22, 1.45, goldMat, true, -38, 0, 0);
+  }
+  // 2 Orbiting sacred-lotus gold-ring astrolabe turrets (replaces flat mahjong tiles!)
+  function buildSatellite(par, name, sx) {
+    const w = new pc.Entity(name); par.addChild(w); w.setLocalPosition(sx, 0, 0.8);
+    const halo = new pc.Entity(); halo.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(0.76, 1.02, 28), goldMat)], castShadows: false });
+    halo.setLocalEulerAngles(0, 0, sx < 0 ? 18 : -18); w.addChild(halo);
+    addBox(w, 'box', 0, 0.05, 0, 0.62, 0.62, 0.62, coreBossMat, false, 45, 45, 0);
+    addBox(w, 'cone', 0, 0.0, -0.95, 0.42, 0.85, 0.32, ivoryMat, true, -90, 0, 0);
+    addBox(w, 'cone', 0, 0.0,  0.95, 0.42, 0.85, 0.32, ivoryMat, true,  90, 0, 0);
+    return w;
+  }
+  const wingL = buildSatellite(bossRoot, 'WingL', -5.0);
+  const wingR = buildSatellite(bossRoot, 'WingR',  5.0);
+
+  // ---------- PLAYER: SWEPT ORIGAMI PORCELAIN CRANE FIGHTER ----------
+  const pRoot = new pc.Entity('Player'); pRoot.setPosition(CFG.player.spawnX, 1.15, CFG.player.spawnZ); app.root.addChild(pRoot);
+  addBox(pRoot, 'cone', 0, 0.02, -0.95, 0.44, 1.15, 0.24, ivoryMat, true, -90, 0, 0); // sleek crane beak/nose
+  addBox(pRoot, 'box', 0, 0, 0.05, 0.48, 0.24, 1.25, ivoryMat, true);                  // fuselage
+  addBox(pRoot, 'box', 0, 0.14, 0.02, 0.24, 0.20, 0.56, darkStone, false);             // cockpit
+  addBox(pRoot, 'cone', -0.92, -0.02, 0.38, 0.72, 1.55, 0.12, ivoryMat, true, 0, -18, 86); // swept origami wing L
+  addBox(pRoot, 'cone',  0.92, -0.02, 0.38, 0.72, 1.55, 0.12, ivoryMat, true, 0,  18, -86); // swept origami wing R
+  addBox(pRoot, 'box', -0.82, 0.03, 0.46, 0.85, 0.08, 0.18, vermTrimMat, false, 0, 26, 0);
+  addBox(pRoot, 'box',  0.82, 0.03, 0.46, 0.85, 0.08, 0.18, vermTrimMat, false, 0, -26, 0);
+  addBox(pRoot, 'sphere', 0, 0.0, 0.78, 0.30, 0.20, 0.52, jadeShotMat, false);         // thruster glow
+  const hitboxHeart = addBox(pRoot, 'sphere', 0, 0.24, 0.0, 0.42, 0.42, 0.42, whiteCoreMat, false);
+  const focusRing = new pc.Entity('FocusRing');
+  focusRing.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(0.42, 0.56, 36), focusRingMat)], castShadows: false });
+  focusRing.setLocalPosition(0, 0.18, 0); focusRing.enabled = false; pRoot.addChild(focusRing);
+  const grazeRing = new pc.Entity('GrazeRing');
+  grazeRing.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(1.98, 2.08, 48), focusRingMat)], castShadows: false });
+  grazeRing.setLocalPosition(0, 0.08, 0); grazeRing.enabled = false; pRoot.addChild(grazeRing);
+
+  // Dual-Layer Radiant Gold Kintsugi Concentric Shockwave Rings + Real Golden Spark Burst Pool!
+  const bombRing = new pc.Entity('BombRing');
+  bombRing.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(0.92, 1.0, 80), shockRingMat)], castShadows: false, receiveShadows: false });
+  bombRing.enabled = false; app.root.addChild(bombRing);
+  const bombRing2 = new pc.Entity('BombRingEcho');
+  bombRing2.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(0.82, 0.90, 80), shockEchoMat)], castShadows: false, receiveShadows: false });
+  bombRing2.enabled = false; app.root.addChild(bombRing2);
+
+  const spPool = Array.from({ length: 64 }, () => {
+    const e = new pc.Entity(); e.enabled = false; app.root.addChild(e);
+    addBox(e, 'box', 0, 0, 0, 0.28, 0.28, 0.28, sparkMat, false, 45, 45, 0);
+    return { e, active: false, x: 0, y: 1.2, z: 0, vx: 0, vy: 0, vz: 0, life: 0 };
+  });
+  function spawnSpark(x, z) {
+    const slot = spPool.find(s => !s.active); if (!slot) return;
+    const a = Math.random() * Math.PI * 2, spd = 2.0 + Math.random() * 5.0;
+    slot.active = true; slot.x = x; slot.y = 1.15; slot.z = z;
+    slot.vx = Math.cos(a) * spd; slot.vy = 2.5 + Math.random() * 4.5; slot.vz = Math.sin(a) * spd;
+    slot.life = 0.65; slot.e.enabled = true; slot.e.setPosition(x, 1.15, z);
+  }
+
+  // ---------- ZERO-GC RECYCLED BULLET POOLS ----------
+  const MAX_EB = 360, MAX_PB = 96;
+  const ebPool = Array.from({ length: MAX_EB }, () => {
+    const e = new pc.Entity(); e.enabled = false; app.root.addChild(e);
+    const outer = addBox(e, 'sphere', 0, 0, 0, 0.62, 0.62, 0.62, vermBulletMat, false);
+    const inner = addBox(e, 'sphere', 0, 0.05, 0, 0.34, 0.34, 0.34, whiteCoreMat, false);
+    return { e, outer, inner, active: false, kind: 'lotus', x: 0, z: 0, vx: 0, vz: 0, grazed: false };
+  });
+  const pbPool = Array.from({ length: MAX_PB }, () => {
+    const e = new pc.Entity(); e.enabled = false; app.root.addChild(e);
+    addBox(e, 'box', 0, 0, 0, 0.22, 0.16, 1.15, jadeShotMat, false);
+    return { e, active: false, x: 0, z: 0, vx: 0, vz: 0, dmg: 8.5 };
+  });
+  function spawnEnemyBullet(x, z, vx, vz, kind = 'lotus') {
+    const slot = ebPool.find(b => !b.active); if (!slot) return;
+    slot.active = true; slot.kind = kind; slot.x = x; slot.z = z; slot.vx = vx; slot.vz = vz; slot.grazed = false;
+    slot.e.enabled = true; slot.e.setPosition(x, 1.15, z);
+    if (kind === 'spear') {
+      slot.outer.render.material = amberSpearMat;
+      slot.outer.setLocalScale(0.32, 0.28, 1.05);
+      slot.inner.setLocalScale(0.16, 0.16, 0.56);
+      slot.e.setEulerAngles(0, Math.atan2(-vx, -vz) * 57.3, 0);
+    } else {
+      slot.outer.render.material = vermBulletMat;
+      slot.outer.setLocalScale(0.62, 0.62, 0.62);
+      slot.inner.setLocalScale(0.34, 0.34, 0.34);
+      slot.e.setEulerAngles(0, 0, 0);
+    }
+  }
+  function spawnPlayerBullet(x, z, vx, vz, dmg) {
+    const slot = pbPool.find(b => !b.active); if (!slot) return;
+    slot.active = true; slot.x = x; slot.z = z; slot.vx = vx; slot.vz = vz; slot.dmg = dmg;
+    slot.e.enabled = true; slot.e.setPosition(x, 1.15, z);
+  }
+  function clearBullets() {
+    ebPool.forEach(b => { b.active = false; b.e.enabled = false; });
+    pbPool.forEach(b => { b.active = false; b.e.enabled = false; });
+  }
+
+  // ---------- GAME STATE ----------
+  const game = {
+    mode: 'title', elapsed: 0, worldTime: 0,
+    px: CFG.player.spawnX, pz: CFG.player.spawnZ, speed: 0, focus: false, autoFire: true,
+    shields: CFG.player.maxShields, bombs: CFG.player.startBombs, iframes: 0,
+    bossHp: CFG.boss.maxHp, bossPhase: 1, bossFlash: 0, bossX: CFG.boss.x, bossZ: CFG.boss.z,
+    score: 0, mult: 1.0, peakMult: 1.0, grazes: 0, cancels: 0,
+    fireCd: 0, spiralT: 0, ringT: 0, aimT: 0, spiralAng: 0,
+    bombActive: false, bombR: 0, bombX: 0, bombZ: 0,
+  };
+  let camOverride = null;
+
+  function resetGame(mode = 'title') {
+    clearBullets();
+    game.mode = mode; game.elapsed = 0; game.worldTime = 0;
+    game.px = CFG.player.spawnX; game.pz = CFG.player.spawnZ; game.speed = 0; game.focus = false; game.autoFire = true;
+    game.shields = CFG.player.maxShields; game.bombs = CFG.player.startBombs; game.iframes = 0;
+    game.bossHp = CFG.boss.maxHp; game.bossPhase = 1; game.bossFlash = 0; game.bossX = CFG.boss.x; game.bossZ = CFG.boss.z;
+    game.score = 0; game.mult = 1.0; game.peakMult = 1.0; game.grazes = 0; game.cancels = 0;
+    game.fireCd = 0; game.spiralT = 0; game.ringT = 0; game.aimT = 0.6; game.spiralAng = 0;
+    game.bombActive = false; game.bombR = 0; bombRing.enabled = false; bombRing2.enabled = false; camOverride = null;
+    spPool.forEach(s => { s.active = false; s.e.enabled = false; });
+    updateOverlay(); syncScene(0.016); updateHUD();
+  }
+  function updateOverlay() {
+    document.body.classList.toggle('mode-title', game.mode === 'title');
+    document.body.classList.toggle('mode-end', game.mode === 'victory' || game.mode === 'defeat');
+    const ov = document.getElementById('overlay');
+    if (game.mode === 'playing') { ov.classList.add('hidden'); return; }
+    ov.classList.remove('hidden');
+    if (game.mode === 'title') {
+      document.getElementById('ov-kicker').textContent = '3-Phase Boss Danmaku · Graze Multiplier · Bullet-Cancel Pulse';
+      document.getElementById('ov-kicker').style.color = '#dfb052';
+      document.getElementById('ov-title').textContent = 'AETHER LOTUS';
+      document.getElementById('ov-sub').textContent = 'Pilot the porcelain crane craft across a moonlit kintsugi sanctuary. Weave vermilion lotus spirals and amber spear curtains, hold Shift to focus your cyan core for tight grazing, and trigger X to shatter bullets into golden sparks.';
+      document.getElementById('btn-start').textContent = 'Enter Sanctuary';
+    } else if (game.mode === 'victory') {
+      document.getElementById('ov-kicker').textContent = `Sanctuary Purified · ${game.grazes} Grazes · ${game.cancels} Bullets Canceled`;
+      document.getElementById('ov-kicker').style.color = '#6ef5bf';
+      document.getElementById('ov-title').textContent = `STAGE CLEAR · ${game.elapsed.toFixed(1)}s`;
+      document.getElementById('ov-sub').textContent = `Final score: ${Math.round(game.score).toLocaleString()} · Shields remaining: ${game.shields}/3 · Bombs remaining: ${game.bombs}/3 · Peak multiplier: ${game.peakMult.toFixed(1)}×. Press R to challenge CHRYSANTHEMUM-IX again.`;
+      document.getElementById('btn-start').textContent = 'Play Again';
+    } else {
+      document.getElementById('ov-kicker').textContent = `Craft Overwhelmed · Phase ${game.bossPhase} · ${Math.round(game.bossHp / CFG.boss.maxHp * 100)}% Boss HP Left`;
+      document.getElementById('ov-kicker').style.color = '#ff8e7a';
+      document.getElementById('ov-title').textContent = 'SANCTUARY FALLEN';
+      document.getElementById('ov-sub').textContent = `Score: ${Math.round(game.score)} · Grazes: ${game.grazes} · Bullets canceled: ${game.cancels}. Press R to re-enter the courtyard.`;
+      document.getElementById('btn-start').textContent = 'Retry';
+    }
+  }
+  function triggerBomb() {
+    if (game.mode !== 'playing' || game.bombs <= 0 || game.bombActive) return false;
+    game.bombs--; game.bombActive = true; game.bombR = 2.0; game.bombX = game.px; game.bombZ = game.pz;
+    game.iframes = Math.max(game.iframes, 1.4); bombRing.enabled = true; bombRing2.enabled = true;
+    bombRing.setPosition(game.px, 1.18, game.pz); bombRing2.setPosition(game.px, 1.12, game.pz);
+    damageBoss(CFG.bomb.bossDamage); sfxBomb(); return true;
+  }
+  function damageBoss(amt) {
+    if (game.mode !== 'playing') return;
+    game.bossHp = Math.max(0, game.bossHp - amt); game.bossFlash = 0.08;
+    game.score += amt * 12 * game.mult;
+    const ratio = game.bossHp / CFG.boss.maxHp;
+    const newPhase = ratio <= 0.33 ? 3 : ratio <= 0.66 ? 2 : 1;
+    if (newPhase > game.bossPhase && game.bossHp > 0) {
+      game.bossPhase = newPhase; sfxPhase();
+      // Brief clean breath canceling active bullets on phase shift!
+      ebPool.forEach(b => { if (b.active) { b.active = false; b.e.enabled = false; } });
+    }
+    if (game.bossHp <= 0) {
+      game.mode = 'victory'; game.iframes = 0; game.bombActive = false; bombRing.enabled = false; bombRing2.enabled = false;
+      pRoot.enabled = true; clearBullets(); sfxWin(); updateOverlay(); updateHUD();
+    }
+  }
+
+  function stepPatterns(dt, isPreview = false) {
+    const ph = isPreview ? 1 : game.bossPhase;
+    const spdBase = ph === 3 ? 8.8 : ph === 2 ? 8.1 : 7.6;
+    game.spiralAng += dt * (ph === 3 ? 1.45 : 1.08);
+    game.spiralT -= dt;
+    game.ringT -= dt;
+    game.aimT -= dt;
+
+    if (ph === 1 || ph === 3) {
+      if (game.spiralT <= 0) {
+        const arms = ph === 3 ? 10 : 8;
+        game.spiralT = ph === 3 ? 0.24 : 0.26;
+        for (let i = 0; i < arms; i++) {
+          const a = game.spiralAng + (i / arms) * Math.PI * 2;
+          spawnEnemyBullet(game.bossX, game.bossZ, Math.cos(a) * spdBase, Math.sin(a) * spdBase, 'lotus');
+        }
+      }
+    }
+    if (ph === 2 || ph === 3) {
+      if (game.ringT <= 0) {
+        const cnt = ph === 3 ? 16 : 18;
+        game.ringT = ph === 3 ? 1.25 : 1.05;
+        const off = game.spiralAng * 0.6;
+        for (let i = 0; i < cnt; i++) {
+          const a = off + (i / cnt) * Math.PI * 2;
+          spawnEnemyBullet(game.bossX, game.bossZ, Math.cos(a) * (spdBase * 0.88), Math.sin(a) * (spdBase * 0.88), 'lotus');
+        }
+      }
+    }
+    if (!isPreview && game.aimT <= 0) {
+      game.aimT = ph === 2 ? 0.95 : 1.35;
+      [-4.8, 4.8].forEach(ox => {
+        const sx = game.bossX + ox, sz = game.bossZ + 0.8;
+        const baseA = Math.atan2(game.pz - sz, game.px - sx);
+        [-0.22, 0, 0.22].forEach(da => {
+          const a = baseA + da;
+          spawnEnemyBullet(sx, sz, Math.cos(a) * (spdBase * 1.15), Math.sin(a) * (spdBase * 1.15), 'spear');
+        });
+      });
+    }
+  }
+
+  function simStep(dt) {
+    game.worldTime += dt;
+    bossRoot.setPosition(game.bossX, 2.3 + Math.sin(game.worldTime * 2.2) * 0.24, game.bossZ);
+    outerRing.setEulerAngles(0, game.worldTime * 26, 0);
+    innerRing.setEulerAngles(0, -game.worldTime * 48, 0);
+    wingL.setLocalPosition(-4.8, Math.sin(game.worldTime * 3.1) * 0.35, 0.8);
+    wingR.setLocalPosition( 4.8, Math.cos(game.worldTime * 3.1) * 0.35, 0.8);
+    if (game.bossFlash > 0) { game.bossFlash -= dt; bossCore.render.material = flashMat; }
+    else if (game.mode === 'victory') { bossCore.render.material = jadeShotMat; outerRing.setLocalScale(1.18, 0.65, 1.18); }
+    else { bossCore.render.material = coreBossMat; outerRing.setLocalScale(1, 1, 1); }
+
+    if (game.mode === 'title') {
+      stepPatterns(dt, true);
+      ebPool.forEach(b => {
+        if (!b.active) return;
+        b.x += b.vx * dt; b.z += b.vz * dt;
+        if (Math.hypot(b.x, b.z) > 22) { b.active = false; b.e.enabled = false; return; }
+        b.e.setPosition(b.x, 1.15, b.z);
+      });
+      syncScene(); return;
+    }
+    if (game.mode !== 'playing') { syncScene(); return; }
+
+    game.elapsed += dt;
+    if (game.iframes > 0) game.iframes = Math.max(0, game.iframes - dt);
+    const kb = app.keyboard;
+    let mx = 0, mz = 0;
+    if (kb.isPressed(pc.KEY_A) || kb.isPressed(pc.KEY_LEFT))  mx -= 1;
+    if (kb.isPressed(pc.KEY_D) || kb.isPressed(pc.KEY_RIGHT)) mx += 1;
+    if (kb.isPressed(pc.KEY_W) || kb.isPressed(pc.KEY_UP))    mz -= 1;
+    if (kb.isPressed(pc.KEY_S) || kb.isPressed(pc.KEY_DOWN))  mz += 1;
+    game.focus = kb.isPressed(pc.KEY_SHIFT);
+    const len = Math.hypot(mx, mz);
+    const spd = game.focus ? CFG.player.focusSpeed : CFG.player.moveSpeed;
+    if (len > 0) {
+      game.px += (mx / len) * spd * dt;
+      game.pz += (mz / len) * spd * dt;
+      game.speed = spd;
+    } else { game.speed = 0; }
+    const r = Math.hypot(game.px, game.pz);
+    if (r > CFG.arenaRadius - 0.6) { const s = (CFG.arenaRadius - 0.6) / r; game.px *= s; game.pz *= s; }
+
+    // Boss slight figure-eight drift
+    game.bossX = Math.sin(game.elapsed * 0.48) * 3.8;
+    stepPatterns(dt, false);
+
+    // Player twin jade fire (converges tight for +35% DPS when Focused!)
+    game.fireCd -= dt;
+    if ((game.autoFire || kb.isPressed(pc.KEY_SPACE)) && game.fireCd <= 0) {
+      game.fireCd = CFG.player.fireRate;
+      const spread = game.focus ? 0.34 : 0.85;
+      const dmg = CFG.player.bulletDmg * (game.focus ? CFG.player.focusDmgMult : 1.0);
+      spawnPlayerBullet(game.px - spread, game.pz - 0.9, 0, -34, dmg);
+      spawnPlayerBullet(game.px + spread, game.pz - 0.9, 0, -34, dmg);
+      sfxShot();
+    }
+
+    // Expanding Dual-Layer Kintsugi Bomb Bullet-Cancel Ring + Golden Spark Shatters!
+    if (game.bombActive) {
+      game.bombR += CFG.bomb.expandSpeed * dt;
+      bombRing.setPosition(game.bombX, 1.22, game.bombZ);
+      bombRing.setLocalScale(game.bombR, 1, game.bombR);
+      bombRing2.setPosition(game.bombX, 1.12, game.bombZ);
+      bombRing2.setLocalScale(game.bombR * 0.78, 1, game.bombR * 0.78);
+      ebPool.forEach(b => {
+        if (b.active && Math.hypot(b.x - game.bombX, b.z - game.bombZ) <= game.bombR) {
+          b.active = false; b.e.enabled = false; game.cancels++; game.score += 120 * game.mult;
+          spawnSpark(b.x, b.z); spawnSpark(b.x, b.z);
+        }
+      });
+      if (game.bombR >= CFG.bomb.maxRadius) { game.bombActive = false; bombRing.enabled = false; bombRing2.enabled = false; }
+    }
+    spPool.forEach(s => {
+      if (!s.active) return;
+      s.life -= dt; if (s.life <= 0) { s.active = false; s.e.enabled = false; return; }
+      s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vy -= 9.5 * dt;
+      const sc = Math.max(0.15, s.life * 1.6);
+      s.e.setPosition(s.x, s.y, s.z); s.e.setLocalScale(sc, sc, sc);
+      s.e.setEulerAngles(s.life * 320, s.life * 220, 0);
+    });
+
+    // Update Player Bullets
+    pbPool.forEach(b => {
+      if (!b.active) return;
+      b.x += b.vx * dt; b.z += b.vz * dt;
+      if (Math.hypot(b.x - game.bossX, b.z - game.bossZ) < CFG.boss.hitRadius) {
+        b.active = false; b.e.enabled = false; damageBoss(b.dmg); return;
+      }
+      if (b.z < -22 || b.z > 22) { b.active = false; b.e.enabled = false; return; }
+      b.e.setPosition(b.x, 1.15, b.z);
+    });
+
+    // Update Enemy Bullets + Graze + Hitbox Collision
+    ebPool.forEach(b => {
+      if (!b.active) return;
+      b.x += b.vx * dt; b.z += b.vz * dt;
+      if (Math.hypot(b.x, b.z) > 22) { b.active = false; b.e.enabled = false; return; }
+      const d = Math.hypot(b.x - game.px, b.z - game.pz);
+      if (!b.grazed && d < CFG.player.grazeRadius && d > CFG.player.hitRadius) {
+        b.grazed = true; game.grazes++; game.mult = Math.min(4.0, game.mult + 0.08);
+        game.peakMult = Math.max(game.peakMult, game.mult);
+        game.score += 90 * game.mult; sfxGraze();
+      }
+      if (d < CFG.player.hitRadius + (b.kind === 'spear' ? 0.14 : 0.24) && game.iframes <= 0) {
+        b.active = false; b.e.enabled = false;
+        game.shields--; game.iframes = 1.8; game.mult = Math.max(1.0, game.mult * 0.6); sfxHit();
+        if (game.shields <= 0) { game.mode = 'defeat'; updateOverlay(); }
+        return;
+      }
+      b.e.setPosition(b.x, 1.15, b.z);
+    });
+
+    syncScene(); updateHUD();
+  }
+
+  function syncScene() {
+    pRoot.setPosition(game.px, 1.15, game.pz);
+    pRoot.setEulerAngles(0, 0, game.speed > 0 ? 0 : 0);
+    pRoot.enabled = (game.mode === 'victory') ? true : !(game.iframes > 0 && Math.floor(game.worldTime * 16) % 2 === 0);
+    focusRing.enabled = (game.mode === 'playing' && game.focus);
+    grazeRing.enabled = (game.mode === 'playing' && game.focus);
+    hitboxHeart.enabled = true;
+    if (camOverride) {
+      camera.setPosition(camOverride.px, camOverride.py, camOverride.pz);
+      camera.lookAt(camOverride.lx, camOverride.ly, camOverride.lz);
+      camera.camera.fov = camOverride.fov || 44; return;
+    }
+    if (game.mode === 'title') {
+      camera.setPosition(0, 23.5, 27.5); camera.lookAt(0, 0.6, -1.5); camera.camera.fov = 45; return;
+    }
+    if (game.mode === 'victory' || game.mode === 'defeat') {
+      camera.setPosition(9.0, 23.5, 28.0); camera.lookAt(0, 1.0, -0.5); camera.camera.fov = 45; return;
+    }
+    camera.setPosition(game.px * 0.20, 25.5, 29.8); camera.lookAt(game.px * 0.14, 0.5, 0.5); camera.camera.fov = 45;
+  }
+
+  function updateHUD() {
+    const names = { 1: 'Phase I · Dual Spiral Garden', 2: 'Phase II · Petal Ring Curtains', 3: 'Phase III · Golden Kintsugi Bloom' };
+    document.getElementById('hud-phase').textContent = game.mode === 'victory'
+      ? 'Sanctuary Purified · Victory'
+      : game.mode === 'defeat'
+        ? 'Sanctuary Fallen · Retry'
+        : names[game.bossPhase];
+    const pct = Math.max(0, Math.round(game.bossHp / CFG.boss.maxHp * 100));
+    document.getElementById('boss-pct').textContent = `PHASE ${'I'.repeat(game.bossPhase)} · ${pct}%`;
+    document.getElementById('boss-hp').style.width = `${(game.bossHp / CFG.boss.maxHp) * 100}%`;
+    document.getElementById('st-score').textContent = Math.round(game.score).toLocaleString();
+    document.getElementById('st-mult').textContent = `${game.mult.toFixed(1)}×`;
+    document.getElementById('st-graze').textContent = game.grazes;
+    document.getElementById('st-hp').textContent = '◆'.repeat(Math.max(0, game.shields)) || '—';
+    document.getElementById('st-bomb').textContent = '◈'.repeat(Math.max(0, game.bombs)) || '—';
+    document.getElementById('st-time').textContent = game.elapsed.toFixed(1).padStart(4, '0');
+  }
+
+  window.addEventListener('keydown', e => {
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+    ensureAudio();
+    if (e.code === 'KeyR') resetGame('playing');
+    if (e.code === 'Enter' && game.mode !== 'playing') { resetGame('playing'); return; }
+    if (e.code === 'KeyX' || e.code === 'KeyE') triggerBomb();
+    if (e.code === 'KeyZ') game.autoFire = !game.autoFire;
+  });
+  document.getElementById('btn-start').addEventListener('click', () => { ensureAudio(); resetGame('playing'); });
+
+  window.__AETHER__ = {
+    getState: () => ({
+      mode: game.mode, elapsed: game.elapsed, px: game.px, pz: game.pz, speed: game.speed,
+      focus: game.focus, shields: game.shields, bombs: game.bombs, iframes: game.iframes,
+      bossHp: game.bossHp, bossPhase: game.bossPhase, bossX: game.bossX, bossZ: game.bossZ,
+      score: Math.round(game.score), mult: +game.mult.toFixed(2), peakMult: +game.peakMult.toFixed(2), grazes: game.grazes, cancels: game.cancels,
+      enemyBullets: ebPool.filter(b => b.active).length,
+      playerBullets: pbPool.filter(b => b.active).length,
+      bombActive: game.bombActive,
+    }),
+    start: () => resetGame('playing'),
+    restart: () => resetGame('playing'),
+    bomb: () => triggerBomb(),
+    spawnTestBullet: (x, z, vx, vz) => spawnEnemyBullet(x, z, vx, vz, 'lotus'),
+    step: (sec) => { const n = Math.ceil(sec / 0.016); for (let i = 0; i < n; i++) simStep(0.016); },
+    setCamera: (px, py, pz, lx, ly, lz, fov = 44) => { camOverride = { px, py, pz, lx, ly, lz, fov }; camera.setPosition(px, py, pz); camera.lookAt(lx, ly, lz); camera.camera.fov = fov; app.render(); },
+    clearCamera: () => { camOverride = null; syncScene(); app.render(); },
+  };
+
+  resetGame('title');
+  // Seed 2.2s of live glowing lotus spiral on the Title screen immediately so frame 0 looks iconic!
+  for (let i = 0; i < 140; i++) simStep(0.016);
+  app.on('update', dt => simStep(Math.min(0.05, dt)));
+  app.start();
+})();
+</script>
+</body>
+</html>

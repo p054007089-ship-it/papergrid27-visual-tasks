@@ -1,0 +1,29 @@
+{
+  "engine": "PlayCanvas 2.25.0 (MIT, offline bundled)",
+  "console_errors": 0,
+  "error_samples": [],
+  "real_ai_mode": "victory",
+  "real_ai_elapsed_sec": 12.56,
+  "real_ai_boss_phase": 3,
+  "real_ai_score": 58650,
+  "real_ai_mult": 1.4,
+  "real_ai_grazes": 13,
+  "real_ai_cancels": 151,
+  "real_ai_shields_left": 1,
+  "checks": {
+    "playcanvas_loaded_title": true,
+    "movement_and_arena_clamp": true,
+    "focus_mode_hitbox": true,
+    "hit_shield_and_iframes": true,
+    "player_fire_damages_boss": true,
+    "enemy_curtains_spawn": true,
+    "graze_registers_bonus": true,
+    "bomb_cancels_bullets": true,
+    "three_phase_boss_victory": true,
+    "restart_resets_cleanly": true
+  },
+  "passed": 10,
+  "total": 10,
+  "all_passed": true,
+  "elapsed_s": 8.7
+}
