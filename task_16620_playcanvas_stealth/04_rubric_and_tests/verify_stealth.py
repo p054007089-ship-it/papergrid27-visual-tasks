@@ -76,8 +76,8 @@ def main():
         s_rel = page.evaluate("window.__NOIR__.getState()")
         checks["relic_stolen"] = bool(s_rel["relicTaken"])
 
-        # 7) Extract at SW skylight -> mission victory ESCAPED!
-        page.evaluate("window.__NOIR__.setGuard(0, -2.8, 1.2, 3.14, 'PATROL'); window.__NOIR__.setPlayer(-9.2, 6.4, 0); window.__NOIR__.step(0.12);")
+        # 7) Extract at SW skylight -> deterministic clean mission victory ESCAPED!
+        page.evaluate("window.__NOIR__.setGuard(0, -2.8, 1.2, 3.14, 'PATROL'); window.__NOIR__.setGuard(1, 9.2, 1.2, 3.14, 'PATROL'); window.__NOIR__.setGuard(2, -4.0, -7.2, 1.57, 'PATROL'); window.__NOIR__.setPlayer(-9.2, 6.4, 0); window.__NOIR__.step(0.16);")
         page.wait_for_timeout(260)
         s_win = page.evaluate("window.__NOIR__.getState()")
         checks["extraction_victory"] = (s_win["mode"] == "won")
