@@ -1,0 +1,28 @@
+{
+  "engine": "PlayCanvas 2.25.0 (MIT, offline bundled)",
+  "console_errors": 0,
+  "error_samples": [],
+  "real_ai_mode": "victory",
+  "real_ai_elapsed_sec": 9.79,
+  "real_ai_blue_alive": 3,
+  "real_ai_red_alive": 0,
+  "real_ai_barrels_left": 1,
+  "real_ai_flags_blue": 2,
+  "real_ai_emp_left": 1,
+  "checks": {
+    "playcanvas_loaded_title": true,
+    "squad_selection": true,
+    "move_order_executes": true,
+    "cover_bonus_activates": true,
+    "combat_damages_hostiles": true,
+    "overload_barrel_blast": true,
+    "relay_capture_flips": true,
+    "raider_elimination": true,
+    "convoy_secured_victory": true,
+    "restart_resets_cleanly": true
+  },
+  "passed": 10,
+  "total": 10,
+  "all_passed": true,
+  "elapsed_s": 3.4
+}
