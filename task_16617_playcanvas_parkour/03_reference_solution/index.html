@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SOLAR STRIDE — PlayCanvas 3D Parkour Racer</title>
+<style>
+  :root {
+    --vermilion: #e04624;
+    --ink: #111722;
+    --ink-soft: rgba(17, 23, 34, 0.66);
+    --surface: rgba(255, 255, 255, 0.88);
+    --emerald: #0f8e62;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #8eb6e0; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Inter", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #application-canvas { display: block; width: 100vw; height: 100vh; }
+
+  .hud-tl, .hud-tr, .hud-bottom { transition: opacity 0.22s; }
+  body.mode-title .hud-tl, body.mode-title .hud-tr, body.mode-title .hud-bottom { opacity: 0; pointer-events: none; }
+  body.mode-end .hud-bottom { opacity: 0; pointer-events: none; transition: none; }
+
+  .hud-tl {
+    position: fixed; top: 22px; left: 26px; pointer-events: none; z-index: 10;
+    background: var(--surface); border-top: 2px solid var(--ink);
+    padding: 9px 16px; backdrop-filter: blur(10px);
+    box-shadow: 0 4px 18px rgba(12, 22, 38, 0.12);
+  }
+  .eyebrow {
+    font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--vermilion); font-weight: 700;
+  }
+  .brand {
+    font-size: 20px; font-weight: 800; letter-spacing: 0.12em; color: var(--ink); line-height: 1.15;
+  }
+  .split-badge {
+    margin-top: 4px; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase;
+    font-weight: 700; color: #203047; font-variant-numeric: tabular-nums;
+  }
+
+  .hud-tr {
+    position: fixed; top: 22px; right: 26px; pointer-events: none; z-index: 10;
+    display: flex; gap: 18px; padding: 10px 18px;
+    background: var(--surface); border-top: 2px solid var(--ink);
+    backdrop-filter: blur(10px); font-variant-numeric: tabular-nums;
+    box-shadow: 0 4px 18px rgba(12, 22, 38, 0.12);
+  }
+  .stat { text-align: right; }
+  .stat-k { font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-soft); font-weight: 700; }
+  .stat-v { font-size: 18px; font-weight: 700; color: var(--ink); line-height: 1.15; }
+  .stat-v.fast { color: var(--vermilion); }
+
+  .hud-bottom {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 16px; pointer-events: none; z-index: 10;
+    padding: 7px 18px; background: rgba(14, 20, 30, 0.84); color: rgba(245, 248, 252, 0.92);
+    font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase; white-space: nowrap;
+    backdrop-filter: blur(8px);
+  }
+  .hud-bottom kbd {
+    font-family: inherit; font-weight: 700; color: #fff;
+    border: 1px solid rgba(255,255,255,0.36); padding: 1px 6px; margin-right: 4px; font-size: 9.5px;
+  }
+
+  .banner {
+    position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: row;
+    justify-content: space-between; align-items: flex-end; padding: 0 44px 32px;
+    background: linear-gradient(to top, rgba(10, 16, 26, 0.94) 0%, rgba(10, 16, 26, 0.68) 20%, rgba(10, 16, 26, 0.0) 40%);
+    color: #f6f8fb; gap: 28px;
+  }
+  .banner.hidden { opacity: 0; pointer-events: none; }
+  .banner-copy { max-width: 700px; }
+  .b-kicker {
+    font-size: 10px; letter-spacing: 0.26em; text-transform: uppercase; color: #ff805e; font-weight: 700; margin-bottom: 5px;
+  }
+  .b-title {
+    font-size: clamp(34px, 4.5vw, 52px); font-weight: 800; letter-spacing: 0.09em; line-height: 1.0; margin-bottom: 7px;
+  }
+  .b-sub { font-size: 13px; color: rgba(236, 242, 248, 0.88); line-height: 1.48; }
+  .cta {
+    cursor: pointer; background: var(--vermilion); color: #fff; border: none;
+    padding: 13px 30px; font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+    white-space: nowrap; transition: background 0.14s, transform 0.14s;
+  }
+  .cta:hover { background: #f85a34; transform: translateY(-1px); }
+</style>
+</head>
+<body>
+<canvas id="application-canvas"></canvas>
+
+<div class="hud-tl">
+  <div class="eyebrow">PlayCanvas 2.25 &middot; Rooftop Speedrun</div>
+  <div class="brand">SOLAR STRIDE</div>
+  <div class="split-badge" id="hud-phase">CP 0/7 &middot; Follow Vermilion Line</div>
+</div>
+
+<div class="hud-tr">
+  <div class="stat"><div class="stat-k">Speed</div><div class="stat-v fast" id="st-spd">0.0</div></div>
+  <div class="stat"><div class="stat-k">Gates</div><div class="stat-v" id="st-cp">0/7</div></div>
+  <div class="stat"><div class="stat-k">Flow</div><div class="stat-v" id="st-combo">1.0&times;</div></div>
+  <div class="stat"><div class="stat-k">Time</div><div class="stat-v" id="st-time">00.00</div></div>
+</div>
+
+<div class="hud-bottom">
+  <span><kbd>A/D</kbd>Steer</span>
+  <span><kbd>W/S</kbd>Pace</span>
+  <span><kbd>Space</kbd>Jump / Vault</span>
+  <span><kbd>Shift</kbd>Slide</span>
+  <span><kbd>R</kbd>Restart</span>
+</div>
+
+<div class="banner" id="overlay">
+  <div class="banner-copy">
+    <div class="b-kicker" id="ov-kicker">224m Elevated Skyway &middot; 7 Checkpoints &middot; S/A/B Medals</div>
+    <div class="b-title" id="ov-title">SOLAR STRIDE</div>
+    <div class="b-sub" id="ov-sub">Sprint sunlit architectural rooftops along the vermilion guide line. Chain boost chevrons, leap brass spring pads, power-slide beneath crimson beams, and outrun the cyan ghost pacer to the finish spire.</div>
+  </div>
+  <button class="cta" id="btn-start">Launch Run</button>
+</div>
+
+<script src="../02_input_assets/playcanvas.min.js"></script>
+<script src="../02_input_assets/course_layout.js"></script>
+<script>
+(() => {
+  'use strict';
+  const CRS = window.SOLAR_COURSE;
+  const canvas = document.getElementById('application-canvas');
+
+  // ---------- PROCEDURAL PBR TEXTURES ----------
+  function makeTex(device, size, drawFn, srgb = true) {
+    const c = document.createElement('canvas'); c.width = size; c.height = size;
+    drawFn(c.getContext('2d'), size);
+    const t = new pc.Texture(device, { width: size, height: size, format: pc.PIXELFORMAT_RGBA8, mipmaps: true, addressU: pc.ADDRESS_REPEAT, addressV: pc.ADDRESS_REPEAT });
+    t.srgb = srgb; t.setSource(c); return t;
+  }
+  function makeMat(col, metal = 0.0, gloss = 0.45, emit = null, emitInt = 1.0, op = 1.0) {
+    const m = new pc.StandardMaterial();
+    m.diffuse = new pc.Color(...col);
+    m.useMetalness = true; m.metalness = metal; m.gloss = gloss;
+    if (emit) { m.emissive = new pc.Color(...emit); m.emissiveIntensity = emitInt; }
+    if (op < 1.0) { m.opacity = op; m.blendType = pc.BLEND_NORMAL; m.depthWrite = false; }
+    m.update(); return m;
+  }
+
+  // ---------- WEB AUDIO ----------
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  function chirp(f0, f1, dur, vol = 0.06, type = 'triangle') {
+    if (!audioCtx) return;
+    const t0 = audioCtx.currentTime;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+    g.gain.setValueAtTime(0.001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  const sfxJump = () => chirp(260, 520, 0.14, 0.06, 'sine');
+  const sfxPad  = () => chirp(220, 880, 0.26, 0.09, 'triangle');
+  const sfxBoost = () => chirp(380, 1080, 0.20, 0.07, 'sawtooth');
+  const sfxGate = () => { chirp(587, 880, 0.12, 0.06, 'sine'); setTimeout(() => chirp(880, 1174, 0.18, 0.06, 'sine'), 60); };
+  const sfxHit  = () => chirp(160, 72, 0.18, 0.10, 'sawtooth');
+  const sfxWin  = () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => chirp(f, f * 1.01, 0.36, 0.08, 'triangle'), i * 85)); };
+
+  // ---------- INIT PLAYCANVAS 2.25 ----------
+  const app = new pc.Application(canvas, {
+    graphicsDeviceOptions: { antialias: true, alpha: false, preserveDrawingBuffer: true },
+    keyboard: new pc.Keyboard(window),
+  });
+  app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
+  app.setCanvasResolution(pc.RESOLUTION_AUTO);
+  window.addEventListener('resize', () => app.resizeCanvas());
+
+  app.scene.ambientLight = new pc.Color(0.38, 0.50, 0.68);
+  app.scene.toneMapping = pc.TONEMAP_ACES;
+  app.scene.exposure = 1.12;
+  app.scene.fog.type = pc.FOG_EXP2;
+  app.scene.fog.color = new pc.Color(0.68, 0.80, 0.93);
+  app.scene.fog.density = 0.0046;
+
+  // Architectural Concrete Deck Texture (crisp slab joints + micro-aggregate grain — zero dead white!)
+  const deckTex = makeTex(app.graphicsDevice, 512, (g, s) => {
+    g.fillStyle = '#dde2e8'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 64) {
+      const shade = 216 + ((y / 64) % 4) * 5;
+      g.fillStyle = `rgb(${shade},${shade + 3},${shade + 7})`; g.fillRect(0, y, s, 61);
+      g.fillStyle = 'rgba(72, 86, 106, 0.42)'; g.fillRect(0, y + 61, s, 3);
+    }
+    for (let x = 0; x < s; x += 128) {
+      g.fillStyle = 'rgba(72, 86, 106, 0.28)'; g.fillRect(x, 0, 3, s);
+    }
+    for (let i = 0; i < 1800; i++) {
+      g.fillStyle = i % 2 ? 'rgba(60,72,88,0.06)' : 'rgba(255,255,255,0.16)';
+      g.fillRect((i * 73) % s, (i * 137) % s, 2, 2);
+    }
+  });
+  const fasciaTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    g.fillStyle = '#7b8798'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 42) {
+      g.fillStyle = y % 84 ? '#6e7a8c' : '#8591a2'; g.fillRect(0, y, s, 39);
+      g.fillStyle = 'rgba(32,42,56,0.5)'; g.fillRect(0, y + 39, s, 3);
+    }
+    for (let x = 0; x < s; x += 64) { g.fillStyle = 'rgba(32,42,56,0.32)'; g.fillRect(x, 0, 2, s); }
+  });
+  const boostTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    g.fillStyle = '#0f2030'; g.fillRect(0, 0, s, s);
+    g.strokeStyle = '#1cd8f0'; g.lineWidth = 22;
+    for (let y = -64; y < s + 128; y += 82) {
+      g.beginPath(); g.moveTo(24, y + 56); g.lineTo(s / 2, y + 4); g.lineTo(s - 24, y + 56); g.stroke();
+    }
+    g.strokeStyle = '#e04624'; g.lineWidth = 8; g.strokeRect(4, 4, s - 8, s - 8);
+  });
+  const padTex = makeTex(app.graphicsDevice, 512, (g, s) => {
+    g.fillStyle = '#241e14'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#e5ae3e'; g.fillRect(18, 18, s - 36, s - 36);
+    g.strokeStyle = '#9c6e1c'; g.lineWidth = 10; g.strokeRect(24, 24, s - 48, s - 48);
+    g.strokeStyle = '#1b140a'; g.lineWidth = 34; g.lineCap = 'square'; g.lineJoin = 'miter';
+    for (let y = 78; y < s - 30; y += 132) {
+      g.beginPath(); g.moveTo(86, y + 78); g.lineTo(s / 2, y); g.lineTo(s - 86, y + 78); g.stroke();
+    }
+  });
+  const hazardTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    g.fillStyle = '#d94222'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#f6f2ec';
+    for (let i = -s; i < s * 2; i += 64) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 24, 0); g.lineTo(i - 22, s); g.lineTo(i - 46, s); g.closePath(); g.fill();
+    }
+    g.fillStyle = '#18202c'; g.fillRect(0, 0, s, 26); g.fillRect(0, s - 26, s, 26);
+  });
+  // Reflective Curtain-Wall Glass Skyscraper Texture (sky gradient + sunlit mullions — zero blank white boxes!)
+  const towerGlassTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    const gr = g.createLinearGradient(0, 0, 0, s);
+    gr.addColorStop(0, '#5a82b0'); gr.addColorStop(0.5, '#7ba2cc'); gr.addColorStop(1, '#9ab8d8');
+    g.fillStyle = gr; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 22) {
+      g.fillStyle = '#c4d2e0'; g.fillRect(0, y, s, 5);
+      for (let x = 0; x < s; x += 32) {
+        const refl = ((x * 7 + y * 13) % 5) === 0;
+        if (refl) { g.fillStyle = 'rgba(255, 244, 224, 0.34)'; g.fillRect(x + 3, y + 5, 26, 17); }
+        g.fillStyle = 'rgba(218, 228, 240, 0.65)'; g.fillRect(x, y, 3, 22);
+      }
+    }
+  });
+  const towerStoneTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    g.fillStyle = '#cdd6e2'; g.fillRect(0, 0, s, s);
+    for (let y = 10; y < s; y += 28) {
+      g.fillStyle = '#4f6d92'; g.fillRect(14, y, s - 28, 13);
+      g.fillStyle = 'rgba(255, 232, 198, 0.22)'; g.fillRect(14, y, s - 28, 4);
+      for (let x = 14; x < s - 28; x += 34) { g.fillStyle = '#cdd6e2'; g.fillRect(x, y, 5, 13); }
+    }
+  });
+
+  const deckMat = new pc.StandardMaterial();
+  deckMat.diffuseMap = deckTex; deckMat.diffuseMapTiling = new pc.Vec2(2, 4);
+  deckMat.useMetalness = true; deckMat.metalness = 0.05; deckMat.gloss = 0.32; deckMat.update();
+
+  const fasciaMat = new pc.StandardMaterial();
+  fasciaMat.diffuseMap = fasciaTex; fasciaMat.diffuseMapTiling = new pc.Vec2(3, 1);
+  fasciaMat.useMetalness = true; fasciaMat.metalness = 0.14; fasciaMat.gloss = 0.28; fasciaMat.update();
+
+  const boostMat = new pc.StandardMaterial();
+  boostMat.diffuseMap = boostTex; boostMat.emissiveMap = boostTex; boostMat.emissive = new pc.Color(1,1,1); boostMat.emissiveIntensity = 0.92; boostMat.update();
+
+  const padMat = new pc.StandardMaterial();
+  padMat.diffuseMap = padTex; padMat.emissiveMap = padTex; padMat.emissive = new pc.Color(1, 0.78, 0.32); padMat.emissiveIntensity = 0.38;
+  padMat.useMetalness = true; padMat.metalness = 0.55; padMat.gloss = 0.65; padMat.update();
+
+  const hazardMat = new pc.StandardMaterial();
+  hazardMat.diffuseMap = hazardTex; hazardMat.diffuseMapTiling = new pc.Vec2(3, 1); hazardMat.gloss = 0.45; hazardMat.update();
+
+  const cityGlassMat = new pc.StandardMaterial();
+  cityGlassMat.diffuseMap = towerGlassTex; cityGlassMat.diffuseMapTiling = new pc.Vec2(2, 6);
+  cityGlassMat.useMetalness = true; cityGlassMat.metalness = 0.45; cityGlassMat.gloss = 0.78; cityGlassMat.update();
+
+  const cityStoneMat = new pc.StandardMaterial();
+  cityStoneMat.diffuseMap = towerStoneTex; cityStoneMat.diffuseMapTiling = new pc.Vec2(2, 5);
+  cityStoneMat.useMetalness = true; cityStoneMat.metalness = 0.12; cityStoneMat.gloss = 0.36; cityStoneMat.update();
+
+  const vermMat     = makeMat([0.88, 0.28, 0.14], 0.08, 0.52, [0.88, 0.24, 0.10], 0.14);
+  const railMat     = makeMat([0.62, 0.80, 0.96], 0.18, 0.92, [0.40, 0.68, 0.95], 0.08, 0.26);
+  const brassMat    = makeMat([0.86, 0.62, 0.22], 0.92, 0.78);
+  const darkSteel   = makeMat([0.15, 0.19, 0.25], 0.78, 0.54);
+  const whiteSuit   = makeMat([0.92, 0.94, 0.96], 0.08, 0.48);
+  const finishMat   = makeMat([0.06, 0.64, 0.42], 0.25, 0.70, [0.06, 0.66, 0.44], 0.40);
+  const ghostMat    = makeMat([0.08, 0.78, 0.96], 0.0, 0.85, [0.10, 0.80, 0.98], 0.95, 0.46);
+
+  function addBox(name, x, y, z, sx, sy, sz, mat, shadow = true) {
+    const e = new pc.Entity(name);
+    e.addComponent('render', { type: 'box', material: mat, castShadows: shadow, receiveShadows: true });
+    e.setPosition(x, y, z); e.setLocalScale(sx, sy, sz); app.root.addChild(e); return e;
+  }
+
+  // Warm Golden Morning Key vs. Cool Cerulean Sky Bounce (rich sunlit architectural contrast!)
+  const sun = new pc.Entity('SunKey');
+  sun.addComponent('light', {
+    type: 'directional', color: new pc.Color(1.0, 0.90, 0.76), intensity: 1.75,
+    castShadows: true, shadowResolution: 2048, shadowDistance: 92, shadowBias: 0.14, normalOffsetBias: 0.22,
+    shadowType: pc.SHADOW_PCF3,
+  });
+  sun.setEulerAngles(44, 42, 0); app.root.addChild(sun);
+
+  const skyBounce = new pc.Entity('SkyBounce');
+  skyBounce.addComponent('light', { type: 'directional', color: new pc.Color(0.46, 0.66, 0.96), intensity: 0.58, castShadows: false });
+  skyBounce.setEulerAngles(22, -138, 0); app.root.addChild(skyBounce);
+
+  const camera = new pc.Entity('Camera');
+  camera.addComponent('camera', { clearColor: new pc.Color(0.56, 0.74, 0.92), fov: 46, farClip: 460 });
+  app.root.addChild(camera);
+
+  // Varied Stepped Brutalist & Glass Curtain-Wall Skyline (with rooftop HVAC & spires!)
+  for (let i = 0; i < 34; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const tx = side * (22 + ((i * 17) % 40));
+    const tz = 8 - i * 8.6;
+    const tw = 11 + ((i * 9) % 13);
+    const th = 36 + ((i * 29) % 68);
+    const mat = i % 2 === 0 ? cityGlassMat : cityStoneMat;
+    addBox(`Tower_${i}`, tx, th / 2 - 44, tz, tw, th, tw * (0.85 + (i % 3) * 0.2), mat, false);
+    // Stepped upper crown + rooftop HVAC unit + occasional spire
+    if (i % 3 === 0) {
+      addBox(`Crown_${i}`, tx, th - 44 + 3.5, tz, tw * 0.66, 7.0, tw * 0.66, cityStoneMat, false);
+      addBox(`Band_${i}`, tx, th - 44 + 0.4, tz, tw * 1.02, 0.8, tw * 1.02, vermMat, false);
+    } else if (i % 3 === 1) {
+      addBox(`HVAC_${i}`, tx + 1.4, th - 44 + 1.2, tz, tw * 0.34, 2.4, tw * 0.28, darkSteel, false);
+      addBox(`Spire_${i}`, tx - 1.2, th - 44 + 7.5, tz, 0.42, 15.0, 0.42, darkSteel, false);
+    }
+  }
+
+  // Course Platforms (layered concrete deck top + darker structural fascia drop-wall!)
+  const platEntities = CRS.platforms.map(p => {
+    const root = new pc.Entity(`Plat_${p.id}`);
+    root.setPosition(p.x, p.y - p.h / 2, p.z); app.root.addChild(root);
+    const slab = new pc.Entity();
+    slab.addComponent('render', { type: 'box', material: fasciaMat, castShadows: true, receiveShadows: true });
+    slab.setLocalScale(p.w, p.h - 0.14, p.d); slab.setLocalPosition(0, -0.07, 0); root.addChild(slab);
+    const topCap = new pc.Entity();
+    topCap.addComponent('render', { type: 'box', material: deckMat, castShadows: true, receiveShadows: true });
+    topCap.setLocalScale(p.w + 0.16, 0.16, p.d + 0.16); topCap.setLocalPosition(0, p.h / 2 - 0.08, 0); root.addChild(topCap);
+    // Vermilion side fascia trims & centerline runner guide
+    [-p.w / 2 - 0.08, p.w / 2 + 0.08].forEach(ex => {
+      const e = new pc.Entity(); e.addComponent('render', { type: 'box', material: vermMat, castShadows: false });
+      e.setLocalScale(0.14, 0.20, p.d + 0.16); e.setLocalPosition(ex, p.h / 2 - 0.10, 0); root.addChild(e);
+    });
+    if (p.stripe) {
+      const g = new pc.Entity(); g.addComponent('render', { type: 'box', material: vermMat, castShadows: false });
+      g.setLocalScale(0.50, 0.03, p.d - 1.0); g.setLocalPosition(0, p.h / 2 + 0.016, 0); root.addChild(g);
+    }
+    if (p.w >= 7.5 && p.id !== 'p5_move') {
+      [-p.w / 2 + 0.08, p.w / 2 - 0.08].forEach(rx => {
+        const rl = new pc.Entity(); rl.addComponent('render', { type: 'box', material: railMat, castShadows: false });
+        rl.setLocalScale(0.08, 0.88, p.d - 1.2); rl.setLocalPosition(rx, p.h / 2 + 0.44, 0); root.addChild(rl);
+      });
+    }
+    return { cfg: p, root, curX: p.x, dx: 0 };
+  });
+
+  // Recessed Boost Strips & Industrial Spring Jump Pads (4 hydraulic brass pistons!)
+  CRS.boosts.forEach(b => addBox(`Boost_${b.id}`, b.x, b.y + 0.03, b.z, b.w, 0.04, b.d, boostMat, false));
+  CRS.jumpPads.forEach(jp => {
+    addBox(`PadFrame_${jp.id}`, jp.x, jp.y + 0.08, jp.z, jp.w + 0.4, 0.16, jp.d + 0.4, darkSteel, true);
+    [[-1.3,-1.3],[1.3,-1.3],[-1.3,1.3],[1.3,1.3]].forEach(([px, pz], i) =>
+      addBox(`Piston_${jp.id}_${i}`, jp.x + px, jp.y + 0.24, jp.z + pz, 0.26, 0.34, 0.26, brassMat, true)
+    );
+    addBox(`PadPlate_${jp.id}`, jp.x, jp.y + 0.32, jp.z, jp.w, 0.12, jp.d, padMat, true);
+  });
+
+  // Overhead Hazard Slide Beams
+  CRS.barriers.forEach(b => {
+    addBox(`BarPostL_${b.id}`, b.x - b.w / 2 + 0.28, b.y + (b.bottom + b.h) / 2, b.z, 0.32, b.bottom + b.h, 0.32, darkSteel, true);
+    addBox(`BarPostR_${b.id}`, b.x + b.w / 2 - 0.28, b.y + (b.bottom + b.h) / 2, b.z, 0.32, b.bottom + b.h, 0.32, darkSteel, true);
+    addBox(`BarBeam_${b.id}`, b.x, b.y + b.bottom + b.h / 2, b.z, b.w - 0.24, b.h, 0.50, hazardMat, true);
+  });
+
+  // Sleek Brushed-Charcoal Truss Checkpoint Gates with slim corner LED strips!
+  const cpEnts = CRS.checkpoints.map(cp => {
+    addBox(`CPL_${cp.id}`, cp.x - 3.65, cp.y + 2.3, cp.z, 0.22, 4.6, 0.22, darkSteel, true);
+    addBox(`CPR_${cp.id}`, cp.x + 3.65, cp.y + 2.3, cp.z, 0.22, 4.6, 0.22, darkSteel, true);
+    addBox(`CPT_Frame_${cp.id}`, cp.x, cp.y + 4.6, cp.z, 7.52, 0.20, 0.24, darkSteel, false);
+    const ledMat = makeMat([0.12, 0.72, 0.94], 0.1, 0.8, [0.12, 0.72, 0.94], 1.15);
+    addBox(`CPLED_L_${cp.id}`, cp.x - 3.50, cp.y + 2.3, cp.z, 0.08, 4.2, 0.08, ledMat, false);
+    addBox(`CPLED_R_${cp.id}`, cp.x + 3.50, cp.y + 2.3, cp.z, 0.08, 4.2, 0.08, ledMat, false);
+    addBox(`CPLED_T_${cp.id}`, cp.x, cp.y + 4.46, cp.z, 7.0, 0.09, 0.10, ledMat, false);
+    return { cfg: cp, ledMat, passed: false };
+  });
+
+  // Architectural Finish Spire Arch (flush painted floor line — ZERO thick block piercing feet!)
+  addBox('FinL', CRS.finish.x - CRS.finish.w / 2, CRS.finish.y + 4.2, CRS.finish.z, 0.42, 8.4, 0.42, darkSteel, true);
+  addBox('FinR', CRS.finish.x + CRS.finish.w / 2, CRS.finish.y + 4.2, CRS.finish.z, 0.42, 8.4, 0.42, darkSteel, true);
+  addBox('FinLE', CRS.finish.x - CRS.finish.w / 2 + 0.26, CRS.finish.y + 4.2, CRS.finish.z, 0.12, 8.2, 0.16, finishMat, false);
+  addBox('FinRE', CRS.finish.x + CRS.finish.w / 2 - 0.26, CRS.finish.y + 4.2, CRS.finish.z, 0.12, 8.2, 0.16, finishMat, false);
+  addBox('FinT', CRS.finish.x, CRS.finish.y + 8.3, CRS.finish.z, CRS.finish.w + 0.5, 0.56, 0.52, darkSteel, true);
+  addBox('FinTE', CRS.finish.x, CRS.finish.y + 7.98, CRS.finish.z, CRS.finish.w - 0.1, 0.16, 0.18, finishMat, false);
+  // Flush 2cm painted emerald finish tape
+  addBox('FinTape', CRS.finish.x, CRS.finish.y + 0.025, CRS.finish.z, CRS.finish.w - 0.2, 0.03, 0.85, finishMat, false);
+
+  // Articulated Runner Builder (used for BOTH Player & Cyan Ghost Pacer!)
+  function buildRunner(isGhost = false) {
+    const root = new pc.Entity(isGhost ? 'Ghost' : 'Runner');
+    app.root.addChild(root);
+    const mBody = isGhost ? ghostMat : darkSteel;
+    const mAcc  = isGhost ? ghostMat : vermMat;
+    const mHead = isGhost ? ghostMat : whiteSuit;
+    const torso = new pc.Entity(); root.addChild(torso); torso.setLocalPosition(0, 1.05, 0);
+    const mk = (par, type, x, y, z, sx, sy, sz, mat, sh = !isGhost) => {
+      const e = new pc.Entity();
+      e.addComponent('render', { type, material: mat, castShadows: sh });
+      e.setLocalPosition(x, y, z); e.setLocalScale(sx, sy, sz); par.addChild(e); return e;
+    };
+    mk(torso, 'box', 0, 0.04, 0, 0.44, 0.56, 0.24, mBody);
+    mk(torso, 'box', 0, 0.14, 0, 0.48, 0.26, 0.28, mAcc); // Vermilion vest!
+    mk(torso, 'sphere', 0, 0.54, 0, 0.30, 0.32, 0.30, mHead);
+    // Flowing 3-segment tapered scarf ribbon (zero stiff ruler plank!)
+    const s1 = new pc.Entity(); torso.addChild(s1); s1.setLocalPosition(0, 0.31, 0.14);
+    mk(s1, 'box', 0, 0, 0.11, 0.16, 0.045, 0.24, mAcc);
+    const s2 = new pc.Entity(); s1.addChild(s2); s2.setLocalPosition(0, 0, 0.22);
+    mk(s2, 'box', 0, 0, 0.10, 0.12, 0.036, 0.22, mAcc);
+    const s3 = new pc.Entity(); s2.addChild(s3); s3.setLocalPosition(0, 0, 0.20);
+    mk(s3, 'box', 0, 0, 0.09, 0.08, 0.026, 0.20, mAcc);
+    const scarf = { s1, s2, s3 };
+    // Articulated leg & arm pivots
+    const legL = new pc.Entity(); torso.addChild(legL); legL.setLocalPosition(-0.14, -0.24, 0);
+    mk(legL, 'box', 0, -0.34, 0, 0.15, 0.68, 0.16, mBody);
+    mk(legL, 'box', 0, -0.68, -0.05, 0.15, 0.11, 0.26, mAcc); // Red runner shoe!
+    const legR = new pc.Entity(); torso.addChild(legR); legR.setLocalPosition( 0.14, -0.24, 0);
+    mk(legR, 'box', 0, -0.34, 0, 0.15, 0.68, 0.16, mBody);
+    mk(legR, 'box', 0, -0.68, -0.05, 0.15, 0.11, 0.26, mAcc);
+    const armL = new pc.Entity(); torso.addChild(armL); armL.setLocalPosition(-0.30, 0.22, 0);
+    mk(armL, 'box', 0, -0.24, 0, 0.12, 0.50, 0.13, mBody);
+    const armR = new pc.Entity(); torso.addChild(armR); armR.setLocalPosition( 0.30, 0.22, 0);
+    mk(armR, 'box', 0, -0.24, 0, 0.12, 0.50, 0.13, mBody);
+    return { root, torso, legL, legR, armL, armR, scarf };
+  }
+  const player = buildRunner(false);
+  const ghost  = buildRunner(true);
+
+  function poseRunner(r, mode, stride, worldTime) {
+    const wave = (base, amp, spd) => {
+      r.scarf.s1.setLocalEulerAngles(base + Math.sin(worldTime * spd) * amp, Math.cos(worldTime * spd * 0.7) * amp * 0.4, 0);
+      r.scarf.s2.setLocalEulerAngles(Math.sin(worldTime * spd - 1.2) * (amp * 1.4), Math.cos(worldTime * spd * 0.7 - 1.0) * amp * 0.6, 0);
+      r.scarf.s3.setLocalEulerAngles(Math.sin(worldTime * spd - 2.3) * (amp * 1.9), Math.cos(worldTime * spd * 0.7 - 2.0) * amp * 0.8, 0);
+    };
+    if (mode === 'slide') {
+      // Raised clean baseball/parkour slide: torso leaned back +46deg; lead leg local +48deg = 94deg world
+      // (angled gently UP clear of deck so bright vermilion shoe glides cleanly without clipping!)
+      r.torso.setLocalPosition(0, 0.56, 0);
+      r.torso.setLocalEulerAngles(46, 8, -4);
+      r.legL.setLocalEulerAngles(48, 0, 0);    // Extended lead leg cleanly ABOVE slab!
+      r.legR.setLocalEulerAngles(14, 0, 22);   // Tucked trail leg cleared from slab
+      r.armL.setLocalEulerAngles(-24, 0, -28); // Bracing arm
+      r.armR.setLocalEulerAngles(16, 0, 24);   // Balance arm
+      r.scarf.s1.setLocalPosition(0, 0.33, 0.16);
+      wave(-44, 6, 18);
+    } else if (mode === 'air') {
+      r.scarf.s1.setLocalPosition(0, 0.31, 0.14);
+      r.torso.setLocalPosition(0, 1.12, 0);
+      r.torso.setLocalEulerAngles(-18, 0, 0);
+      r.legL.setLocalEulerAngles(-52, 0, 0);
+      r.legR.setLocalEulerAngles(34, 0, 0);
+      r.armL.setLocalEulerAngles(-105, 0, -14);
+      r.armR.setLocalEulerAngles(48, 0, 16);
+      wave(16, 7, 17);
+    } else {
+      r.scarf.s1.setLocalPosition(0, 0.31, 0.14);
+      const s = Math.sin(stride);
+      r.torso.setLocalPosition(0, 1.05 + Math.abs(Math.cos(stride)) * 0.05, 0);
+      r.torso.setLocalEulerAngles(-16, 0, 0);
+      r.legL.setLocalEulerAngles(s * 44, 0, 0);
+      r.legR.setLocalEulerAngles(-s * 44, 0, 0);
+      r.armL.setLocalEulerAngles(-s * 48, 0, -6);
+      r.armR.setLocalEulerAngles(s * 48, 0, 6);
+      wave(10, 7, 16);
+    }
+  }
+
+  // ---------- GAME STATE ----------
+  const game = {
+    mode: 'title', elapsed: 0, worldTime: 0,
+    x: 0, y: 0.0, z: 10.5, vx: 0, vy: 0, vz: 0,
+    grounded: true, doubleJumpReady: true, coyote: 0.13, jumpBuf: 0,
+    sliding: false, slideTimer: 0,
+    combo: 1.0, peakSpeed: 0, falls: 0, stumbles: 0, boostHits: 0, cpIndex: 0,
+    respawn: { x: 0, y: 0.0, z: 10.5 }, stride: 0,
+  };
+
+  function getMedal(t) {
+    if (t <= CRS.targetMedalsSec.S) return 'S';
+    if (t <= CRS.targetMedalsSec.A) return 'A';
+    if (t <= CRS.targetMedalsSec.B) return 'B';
+    return 'C';
+  }
+
+  function resetGame(mode = 'title') {
+    game.mode = mode; game.elapsed = 0; game.worldTime = 0;
+    game.x = 0; game.y = 0.0; game.z = 10.5;
+    game.vx = 0; game.vy = 0; game.vz = mode === 'playing' ? 11.2 : 0;
+    game.grounded = true; game.doubleJumpReady = true; game.coyote = 0.13; game.jumpBuf = 0;
+    game.sliding = false; game.slideTimer = 0;
+    game.combo = 1.0; game.peakSpeed = 0; game.falls = 0; game.stumbles = 0; game.boostHits = 0;
+    game.cpIndex = 0; game.respawn = { x: 0, y: 0.0, z: 10.5 };
+    cpEnts.forEach(c => { c.passed = false; c.ledMat.diffuse.set(0.12, 0.72, 0.94); c.ledMat.emissive.set(0.12, 0.72, 0.94); c.ledMat.update(); });
+    updateOverlay(); syncScene(0.016); updateHUD();
+  }
+
+  function updateOverlay() {
+    document.body.classList.toggle('mode-title', game.mode === 'title');
+    document.body.classList.toggle('mode-end', game.mode === 'finished');
+    const ov = document.getElementById('overlay');
+    const k = document.getElementById('ov-kicker');
+    const t = document.getElementById('ov-title');
+    const s = document.getElementById('ov-sub');
+    const b = document.getElementById('btn-start');
+    if (game.mode === 'playing') { ov.classList.add('hidden'); return; }
+    ov.classList.remove('hidden');
+    if (game.mode === 'title') {
+      k.textContent = '224m Elevated Skyway · 7 Checkpoints · S/A/B Medals';
+      k.style.color = '#ff805e'; t.textContent = 'SOLAR STRIDE';
+      s.textContent = 'Sprint sunlit architectural rooftops along the vermilion guide line. Chain boost chevrons, leap brass spring pads, power-slide beneath crimson beams, and outrun the cyan ghost pacer to the finish spire.';
+      b.textContent = 'Launch Run';
+    } else {
+      const medal = getMedal(game.elapsed);
+      const ghostTime = 234.5 / CRS.ghostPaceMps;
+      const diff = game.elapsed - ghostTime;
+      const vsGhost = diff <= 0 ? `${Math.abs(diff).toFixed(2)}s ahead of ghost` : `${diff.toFixed(2)}s behind ghost`;
+      const ctaCopy = medal === 'S'
+        ? 'Top S-rank achieved! Press R to push your personal best even faster.'
+        : 'Press R to rerun and shave time for S-rank (< 18.0s).';
+      k.textContent = `Course Complete · Medal ${medal} · ${vsGhost}`;
+      k.style.color = '#6ef5bf'; t.textContent = `FINISHED · ${game.elapsed.toFixed(2)}s`;
+      s.textContent = `Checkpoints: ${game.cpIndex}/7 · Peak speed: ${game.peakSpeed.toFixed(1)} m/s · Boosts: ${game.boostHits} · Stumbles: ${game.stumbles} · Falls: ${game.falls}. ${ctaCopy}`;
+      b.textContent = 'Run Again';
+    }
+  }
+
+  function simStep(dt) {
+    game.worldTime += dt;
+    platEntities.forEach(pe => {
+      if (pe.cfg.moveAmp) {
+        const nx = pe.cfg.x + Math.sin(game.worldTime * pe.cfg.moveFreq) * pe.cfg.moveAmp;
+        pe.dx = nx - pe.curX; pe.curX = nx;
+        pe.root.setPosition(pe.curX, pe.cfg.y - pe.cfg.h / 2, pe.cfg.z);
+      } else { pe.dx = 0; }
+    });
+    if (game.mode !== 'playing') { syncScene(dt); return; }
+
+    game.elapsed += dt;
+    const kb = app.keyboard;
+    let steer = 0;
+    if (kb.isPressed(pc.KEY_A) || kb.isPressed(pc.KEY_LEFT))  steer -= 1;
+    if (kb.isPressed(pc.KEY_D) || kb.isPressed(pc.KEY_RIGHT)) steer += 1;
+    const braking = kb.isPressed(pc.KEY_S) || kb.isPressed(pc.KEY_DOWN);
+    const holdingSlide = kb.isPressed(pc.KEY_SHIFT) || kb.isPressed(pc.KEY_C);
+    if (holdingSlide) {
+      if (game.grounded) { game.sliding = true; game.slideTimer = 0.30; }
+      else { game.sliding = true; game.slideTimer = Math.max(game.slideTimer, 0.12); game.vy -= 28.0 * dt; }
+    }
+    else if (game.slideTimer > 0) {
+      game.slideTimer -= dt; game.sliding = game.slideTimer > 0;
+      if (!game.grounded && game.sliding) game.vy -= 28.0 * dt;
+    }
+    else { game.sliding = false; }
+
+    const targetVz = braking ? 7.5 : (13.6 + (game.combo - 1.0) * 3.8 + (kb.isPressed(pc.KEY_W) || kb.isPressed(pc.KEY_UP) ? 2.0 : 0));
+    game.vz += (targetVz - game.vz) * Math.min(1, dt * (game.vz > targetVz ? 1.8 : 3.2));
+    game.vx = steer * (game.grounded ? 8.8 : 7.0);
+    game.peakSpeed = Math.max(game.peakSpeed, game.vz);
+
+    if (game.grounded) { game.coyote = 0.13; game.doubleJumpReady = true; } else { game.coyote = Math.max(0, game.coyote - dt); }
+    game.jumpBuf = Math.max(0, game.jumpBuf - dt);
+    if (game.jumpBuf > 0) {
+      if (game.coyote > 0) { game.vy = 10.8; game.grounded = false; game.coyote = 0; game.jumpBuf = 0; game.sliding = false; sfxJump(); }
+      else if (game.doubleJumpReady) { game.vy = 10.0; game.vz = Math.max(game.vz, 15.6); game.doubleJumpReady = false; game.jumpBuf = 0; sfxJump(); }
+    }
+
+    const prevY = game.y;
+    game.x += game.vx * dt;
+    game.z -= game.vz * dt;
+    game.vy -= 26.0 * dt;
+    game.y += game.vy * dt;
+
+    game.grounded = false;
+    for (const pe of platEntities) {
+      const p = pe.cfg;
+      if (Math.abs(game.x - pe.curX) <= p.w / 2 + 0.36 && Math.abs(game.z - p.z) <= p.d / 2 + 0.36 && game.vy <= 0 && prevY >= p.y - 0.58 && game.y <= p.y + 0.06) {
+        game.y = p.y; game.vy = 0; game.grounded = true; game.x += pe.dx; break;
+      }
+    }
+    for (const b of CRS.boosts) {
+      if (Math.abs(game.x - b.x) < b.w / 2 + 0.32 && Math.abs(game.z - b.z) < b.d / 2 && Math.abs(game.y - b.y) < 0.72) {
+        if (game.vz < 19.2) { game.boostHits++; sfxBoost(); }
+        game.vz = Math.min(22.0, Math.max(game.vz + 12 * dt, 19.6));
+        game.combo = Math.min(2.0, game.combo + 0.14 * dt + 0.08);
+      }
+    }
+    for (const jp of CRS.jumpPads) {
+      if (Math.abs(game.x - jp.x) < jp.w / 2 + 0.4 && Math.abs(game.z - jp.z) < jp.d / 2 + 0.4 && Math.abs(game.y - jp.y) < 0.9 && game.vy <= 4.0) {
+        game.vy = jp.launchVy; game.vz = Math.max(game.vz, 17.8); game.grounded = false; game.doubleJumpReady = true; sfxPad();
+      }
+    }
+    const headY = game.y + (game.sliding ? 0.80 : 1.68);
+    for (const b of CRS.barriers) {
+      if (Math.abs(game.x - b.x) < b.w / 2 && Math.abs(game.z - b.z) < 0.45 && headY > b.y + b.bottom && game.y < b.y + b.bottom + b.h) {
+        game.vz = 4.2; game.combo = 1.0; game.stumbles++; game.z += 0.65; sfxHit();
+      }
+    }
+    for (const c of cpEnts) {
+      if (!c.passed && game.z <= c.cfg.z) {
+        c.passed = true; game.cpIndex = Math.max(game.cpIndex, c.cfg.id);
+        game.respawn = { x: c.cfg.x, y: c.cfg.y, z: c.cfg.z + 2.0 };
+        c.ledMat.diffuse.set(0.08, 0.78, 0.50); c.ledMat.emissive.set(0.08, 0.78, 0.50); c.ledMat.update(); sfxGate();
+      }
+    }
+    if (game.z <= CRS.finish.z && Math.abs(game.x - CRS.finish.x) <= CRS.finish.w / 2 + 0.8) {
+      game.mode = 'finished'; sfxWin(); updateOverlay(); updateHUD(); syncScene(dt); return;
+    }
+    if (game.y < -12.0) {
+      game.falls++; game.combo = 1.0;
+      game.x = game.respawn.x; game.y = game.respawn.y + 0.6; game.z = game.respawn.z;
+      game.vx = 0; game.vy = 0; game.vz = 9.0; sfxHit();
+    }
+    game.stride += game.vz * dt * 1.1;
+    syncScene(dt); updateHUD();
+  }
+
+  let camOverride = null;
+  function syncScene(dt) {
+    const drawZ = game.mode === 'title' ? -1.5 : game.z;
+    player.root.setPosition(game.x, game.y, drawZ);
+    player.root.setEulerAngles(0, 0, -game.vx * 1.6);
+    poseRunner(player, game.mode === 'title' ? 'sprint' : (game.sliding ? 'slide' : (!game.grounded ? 'air' : 'sprint')), game.stride, game.worldTime);
+
+    // Ghost Pacer visibly running along the course right next to lane (takes splitL cleanly!)
+    const gz = game.mode === 'title' ? -18.5 : (10.5 - game.elapsed * CRS.ghostPaceMps);
+    const gx = game.mode === 'title' ? 1.6 : (gz < -48 && gz > -76 ? -2.2 : 1.5);
+    const gy = gz < -214 ? 5.0 : gz < -105 ? 4.6 : gz < -78 ? 1.2 : gz < -48 ? 0.8 : 0.0;
+    ghost.root.setPosition(gx, gy, gz);
+    poseRunner(ghost, 'sprint', game.worldTime * 11.0, game.worldTime);
+    ghost.root.enabled = (gz > CRS.finish.z);
+
+    if (camOverride) {
+      camera.setPosition(camOverride.px, camOverride.py, camOverride.pz);
+      camera.lookAt(camOverride.lx, camOverride.ly, camOverride.lz);
+      camera.camera.fov = camOverride.fov || 46;
+      return;
+    }
+
+    if (game.mode === 'title') {
+      camera.setPosition(5.6, 4.6, 15.2);
+      camera.lookAt(0.0, 0.9, -15.0);
+      camera.camera.fov = 46;
+      return;
+    }
+    if (game.mode === 'finished') {
+      camera.setPosition(5.8, game.y + 4.8, game.z + 11.2);
+      camera.lookAt(game.x, game.y + 1.6, game.z - 2.0);
+      camera.camera.fov = 46;
+      return;
+    }
+    const targetFov = 46 + Math.max(0, game.vz - 12.0) * 1.05;
+    camera.camera.fov += (targetFov - camera.camera.fov) * Math.min(1, dt * 6);
+    camera.setPosition(game.x * 0.5 + 1.2, game.y + 4.1, game.z + 8.8);
+    camera.lookAt(game.x * 0.68, game.y + 1.4, game.z - 12.0);
+  }
+
+  function updateHUD() {
+    document.getElementById('st-spd').textContent = game.vz.toFixed(1);
+    document.getElementById('st-cp').textContent = `${game.cpIndex}/7`;
+    document.getElementById('st-combo').textContent = `${game.combo.toFixed(1)}×`;
+    document.getElementById('st-time').textContent = game.elapsed.toFixed(2).padStart(5, '0');
+    const ph = document.getElementById('hud-phase');
+    if (game.mode === 'finished') ph.textContent = `COMPLETE · MEDAL ${getMedal(game.elapsed)}`;
+    else if (game.sliding) ph.textContent = `CP ${game.cpIndex}/7 · POWER SLIDE`;
+    else ph.textContent = `CP ${game.cpIndex}/7 · ${Math.max(0, Math.round(game.z - CRS.finish.z))}m to Spire`;
+  }
+
+  window.addEventListener('keydown', e => {
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+    ensureAudio();
+    if (e.code === 'KeyR') resetGame('playing');
+    if (e.code === 'Enter' && game.mode !== 'playing') { resetGame('playing'); return; }
+    if (e.code === 'Space') { if (game.mode !== 'playing') { resetGame('playing'); return; } game.jumpBuf = 0.14; }
+  });
+  document.getElementById('btn-start').addEventListener('click', () => { ensureAudio(); resetGame('playing'); });
+
+  window.__SOLAR__ = {
+    getState: () => ({ ...game, ghostZ: +(10.5 - game.elapsed * CRS.ghostPaceMps).toFixed(2), medal: getMedal(game.elapsed) }),
+    start: () => resetGame('playing'),
+    restart: () => resetGame('playing'),
+    jump: () => { game.jumpBuf = 0.14; },
+    setSlide: (on) => { game.sliding = !!on; game.slideTimer = on ? 0.5 : 0; },
+    setPos: (x, y, z, vz = 13.4, vy = 0) => { game.x = x; game.y = y; game.z = z; game.vz = vz; game.vy = vy; game.grounded = true; syncScene(0.016); updateHUD(); },
+    step: (sec) => { const n = Math.ceil(sec / 0.016); for (let i = 0; i < n; i++) simStep(0.016); },
+    setCamera: (px, py, pz, lx, ly, lz, fov = 46) => { camOverride = { px, py, pz, lx, ly, lz, fov }; camera.setPosition(px, py, pz); camera.lookAt(lx, ly, lz); camera.camera.fov = fov; app.render(); },
+    clearCamera: () => { camOverride = null; syncScene(0.016); app.render(); },
+    getBridgeX: () => platEntities.find(p => p.cfg.id === 'p5_move').curX,
+  };
+
+  resetGame('title');
+  app.on('update', dt => simStep(Math.min(0.05, dt)));
+  app.start();
+})();
+</script>
+</body>
+</html>

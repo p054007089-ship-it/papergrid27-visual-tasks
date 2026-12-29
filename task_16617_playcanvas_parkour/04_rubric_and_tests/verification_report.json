@@ -1,0 +1,24 @@
+{
+  "engine": "PlayCanvas 2.25.0 (MIT, offline bundled)",
+  "console_errors": 0,
+  "error_samples": [],
+  "real_ai_finish_sec": 12.86,
+  "real_ai_medal": "S",
+  "real_ai_checkpoints": 7,
+  "checks": {
+    "playcanvas_loaded_title": true,
+    "steering_moves_runner": true,
+    "jump_and_double_jump": true,
+    "boost_accelerates_speed": true,
+    "upright_hits_barrier": true,
+    "jump_pad_launches": true,
+    "checkpoint_and_fall_respawn": true,
+    "slide_clears_barrier": true,
+    "finish_victory_medal": true,
+    "restart_resets_cleanly": true
+  },
+  "passed": 10,
+  "total": 10,
+  "all_passed": true,
+  "elapsed_s": 9.1
+}

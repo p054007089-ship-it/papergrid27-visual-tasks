@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 320" width="1100" height="320">
+  <rect width="1100" height="320" fill="#eef2f6"/>
+  <g stroke="#d5dee8" stroke-width="1">
+    <line x1="60" y1="60" x2="1040" y2="60"/><line x1="60" y1="140" x2="1040" y2="140"/>
+    <line x1="60" y1="220" x2="1040" y2="220"/><line x1="60" y1="260" x2="1040" y2="260"/>
+  </g>
+  <text x="40" y="36" fill="#d94e28" font-family="Helvetica, Arial" font-size="13" letter-spacing="3">SOLAR STRIDE — ELEVATION &amp; CHECKPOINT SCHEMATIC (224m SKYWAY · 7 GATES)</text>
+  <!-- Platforms side elevation (z: 14 -> -242 mapped to x: 50 -> 1050, y: 0..5 -> 240..140) -->
+  <rect x="52"  y="236" width="110" height="24" fill="#ffffff" stroke="#2c3e55" stroke-width="2"/>
+  <rect x="180" y="236" width="102" height="24" fill="#ffffff" stroke="#2c3e55" stroke-width="2"/>
+  <rect x="304" y="220" width="86"  height="24" fill="#ffffff" stroke="#2c3e55" stroke-width="2"/>
+  <rect x="412" y="212" width="94"  height="28" fill="#ffffff" stroke="#2c3e55" stroke-width="2"/>
+  <!-- Jump arc -->
+  <path d="M 498 208 Q 535 128 564 146" fill="none" stroke="#d4a040" stroke-width="3" stroke-dasharray="6,4"/>
+  <rect x="556" y="146" width="110" height="26" fill="#ffffff" stroke="#2c3e55" stroke-width="2"/>
+  <rect x="690" y="146" width="56"  height="14" fill="#e8f3ff" stroke="#1e80b8" stroke-width="2"/>
+  <rect x="768" y="146" width="150" height="26" fill="#ffffff" stroke="#2c3e55" stroke-width="2"/>
+  <rect x="942" y="138" width="108" height="32" fill="#e5faf1" stroke="#1fa974" stroke-width="2.5"/>
+  <!-- Barriers -->
+  <g fill="#d94e28">
+    <rect x="196" y="206" width="8" height="16"/><rect x="434" y="182" width="8" height="16"/>
+    <rect x="580" y="116" width="8" height="16"/><rect x="838" y="116" width="8" height="16"/>
+  </g>
+  <!-- Labels -->
+  <g font-family="Helvetica, Arial" font-size="10" fill="#2b3d52" text-anchor="middle">
+    <text x="107" y="278">START (0m)</text>
+    <text x="231" y="278">SLIDE GATE</text>
+    <text x="347" y="262">SPLIT LANES</text>
+    <text x="459" y="258">JUMP PAD (+3.4m)</text>
+    <text x="611" y="190">HIGH DECK</text>
+    <text x="718" y="178">MOVING</text>
+    <text x="843" y="190">FINAL SPRINT</text>
+    <text x="996" y="190" fill="#138458" font-weight="bold">FINISH (224m)</text>
+  </g>
+  <text x="40" y="302" fill="#5e6d7e" font-family="Helvetica, Arial" font-size="10">PaperGrid27 · Original Schematic (MIT License) · Maps 1:1 to course_layout.json</text>
+</svg>
