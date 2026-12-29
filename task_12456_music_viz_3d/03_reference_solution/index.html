@@ -75,11 +75,14 @@
     font-variant-numeric: tabular-nums; color: rgba(232, 220, 200, 0.75); min-width: 44px;
   }
   .hud-caption-clean {
-    position: fixed; bottom: 20px; left: 42px; right: 42px;
+    position: fixed; bottom: 0; left: 0; right: 0;
+    padding: 38px 42px 18px;
+    background: linear-gradient(to bottom, rgba(10, 8, 6, 0.0), rgba(10, 8, 6, 0.72));
     display: none; justify-content: space-between; align-items: baseline;
     pointer-events: none; z-index: 10;
     font-size: 10px; letter-spacing: 0.20em; text-transform: uppercase;
-    color: rgba(232, 220, 200, 0.56);
+    color: rgba(242, 232, 214, 0.80);
+    text-shadow: 0 1px 6px rgba(0,0,0,0.65);
   }
   body.clean .hud-caption-clean { display: flex; }
 </style>
@@ -360,27 +363,29 @@
       albedo = t.rgb;
     }
 
-    // Mat 1: Rich Dark Quarter-Sawn Oiled American Walnut (100% irregular organic FBM fibers — ZERO periodic stripes!)
+    // Mat 1: Rich Dark Quarter-Sawn Oiled American Walnut (organic cathedral grain + irregular pores!)
     if (uMatId == 1) {
       vec3 lp = vWPos;
-      float across = abs(N.x) > 0.6 ? lp.z * 1.4 : lp.x * 0.42;
-      float height = abs(N.y) > 0.6 ? lp.z * 2.4 : lp.y * 2.8;
-      float warp = fbm(vec2(across * 1.05, height * 0.85)) * 2.2;
-      float fiberA = fbm(vec2(across * 0.85 + warp * 0.25, height * 7.2 + warp * 1.4));
-      float fiberB = fbm(vec2(across * 2.1, height * 16.5 - warp * 0.6));
-      float pores  = smoothstep(0.66, 0.96, noise(vec2(across * 3.8, height * 42.0)));
-      float grain  = clamp(fiberA * 0.68 + fiberB * 0.32, 0.0, 1.0);
-      vec3 wDark = mix(vec3(0.032, 0.017, 0.010), vec3(0.028, 0.029, 0.034), uPalette);
-      vec3 wMid  = mix(vec3(0.088, 0.046, 0.022), vec3(0.048, 0.050, 0.057), uPalette);
-      vec3 wHi   = mix(vec3(0.132, 0.072, 0.036), vec3(0.068, 0.070, 0.078), uPalette);
-      albedo = mix(wDark, wMid, smoothstep(0.24, 0.78, grain));
-      albedo = mix(albedo, wHi, smoothstep(0.68, 0.95, fiberA) * 0.42);
-      albedo *= (1.0 - pores * 0.32);
-      rough = mix(0.32, 0.50, (1.0 - grain) * 0.55 + pores * 0.45);
-      float gDeriv = (fiberB - 0.5) * 0.016;
-      N = normalize(N + vec3(0.0, gDeriv, gDeriv * 0.2));
+      float across = abs(N.x) > 0.6 ? lp.z * 1.35 : lp.x * 0.40;
+      float height = abs(N.y) > 0.6 ? lp.z * 2.2 : lp.y * 2.5;
+      float knot   = exp(-dot(lp.xz - vec2(-0.85, 1.94), lp.xz - vec2(-0.85, 1.94)) * 2.4) * 0.85;
+      float warp   = fbm(vec2(across * 0.95, height * 0.75)) * 2.8 + knot * 1.8;
+      float cath   = sin(height * 4.8 + warp * 2.6 + sin(across * 1.6) * 0.8) * 0.5 + 0.5;
+      float fiberA = fbm(vec2(across * 0.78 + warp * 0.30, height * 6.4 + warp * 1.55));
+      float fiberB = fbm(vec2(across * 2.35, height * 17.5 - warp * 0.75));
+      float pores  = smoothstep(0.60, 0.94, noise(vec2(across * 4.2, height * 46.0)));
+      float grain  = clamp(fiberA * 0.52 + fiberB * 0.28 + cath * 0.20, 0.0, 1.0);
+      vec3 wDark = mix(vec3(0.028, 0.015, 0.009), vec3(0.026, 0.027, 0.032), uPalette);
+      vec3 wMid  = mix(vec3(0.090, 0.047, 0.022), vec3(0.049, 0.052, 0.060), uPalette);
+      vec3 wHi   = mix(vec3(0.138, 0.076, 0.038), vec3(0.072, 0.075, 0.085), uPalette);
+      albedo = mix(wDark, wMid, smoothstep(0.22, 0.78, grain));
+      albedo = mix(albedo, wHi, smoothstep(0.66, 0.94, fiberA) * 0.44);
+      albedo *= (1.0 - pores * 0.36);
+      rough = mix(0.30, 0.52, (1.0 - grain) * 0.55 + pores * 0.45);
+      float gDeriv = (fiberB - 0.5) * 0.020;
+      N = normalize(N + vec3(0.0, gDeriv, gDeriv * 0.22));
       float edgeY = smoothstep(0.13, 0.24, vWPos.y) * smoothstep(0.73, 0.64, vWPos.y);
-      ao *= mix(0.72, 1.0, edgeY + step(0.69, vWPos.y)*0.22);
+      ao *= mix(0.70, 1.0, edgeY + step(0.69, vWPos.y)*0.24);
     }
     // Mat 2: Brushed Dark Anodized Aluminum Deck (subtle micro-brush, zero hard harsh stripes!)
     else if (uMatId == 2) {
@@ -884,53 +889,69 @@
     return t;
   }
 
-  function buildRecordLabelTex() {
+  function buildRecordLabelTex(obsidian=false) {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
     const g = c.getContext('2d');
     const rg = g.createRadialGradient(512,512,30, 512,512,512);
-    rg.addColorStop(0, '#c89b55');
-    rg.addColorStop(0.70, '#9f7032');
-    rg.addColorStop(1, '#68431a');
+    if (obsidian) {
+      rg.addColorStop(0, '#cfd8e4');
+      rg.addColorStop(0.70, '#8d99aa');
+      rg.addColorStop(1, '#505b6a');
+    } else {
+      rg.addColorStop(0, '#c89b55');
+      rg.addColorStop(0.70, '#9f7032');
+      rg.addColorStop(1, '#68431a');
+    }
     g.fillStyle = rg; g.fillRect(0,0,1024,1024);
-    g.strokeStyle = 'rgba(22,12,6,0.68)'; g.lineWidth = 7;
+    g.strokeStyle = obsidian ? 'rgba(14,20,28,0.68)' : 'rgba(22,12,6,0.68)'; g.lineWidth = 7;
     g.beginPath(); g.arc(512,512,446,0,Math.PI*2); g.stroke();
     g.lineWidth = 4;
     g.beginPath(); g.arc(512,512,412,0,Math.PI*2); g.stroke();
-    g.beginPath(); g.arc(512,512,170,0,Math.PI*2); g.stroke();
+    g.beginPath(); g.arc(512,512,155,0,Math.PI*2); g.stroke();
     g.save();
     g.beginPath(); g.arc(512,512,446,0,Math.PI*2); g.clip();
-    g.fillStyle = '#18110c'; g.fillRect(0, 628, 1024, 420);
+    g.fillStyle = obsidian ? '#11161e' : '#18110c'; g.fillRect(0, 628, 1024, 420);
     g.restore();
-    g.fillStyle = '#140d08'; g.textAlign = 'center';
-    g.font = 'bold 34px "Helvetica Neue", Arial'; g.fillText('SIDE A  ·  33⅓ RPM', 512, 240);
-    g.font = 'bold 116px Georgia, serif'; g.fillText('AURA 04', 512, 396);
-    g.fillStyle = '#e7c482';
-    g.font = 'bold 40px "Helvetica Neue", Arial'; g.fillText('WARM TAPE · 120 BPM', 512, 728);
-    g.font = '500 28px "Helvetica Neue", Arial'; g.fillStyle = 'rgba(231,196,130,0.88)';
-    g.fillText('ORIGINAL SYNTHESIZED PRESSING', 512, 796);
-    g.fillStyle = '#090604'; g.beginPath(); g.arc(512,512,40,0,Math.PI*2); g.fill();
+    g.fillStyle = obsidian ? '#0f141c' : '#140d08'; g.textAlign = 'center';
+    g.font = 'bold 30px "Helvetica Neue", Arial'; g.fillText('SIDE A  ·  33⅓ RPM', 512, 188);
+    g.font = 'bold 104px Georgia, serif'; g.fillText('AURA 04', 512, 282);
+    g.fillStyle = obsidian ? '#9fd0f8' : '#e7c482';
+    g.font = 'bold 38px "Helvetica Neue", Arial'; g.fillText('WARM TAPE · 120 BPM', 512, 732);
+    g.font = '500 26px "Helvetica Neue", Arial'; g.fillStyle = obsidian ? 'rgba(182,216,246,0.88)' : 'rgba(231,196,130,0.88)';
+    g.fillText('ORIGINAL SYNTHESIZED PRESSING', 512, 798);
+    g.strokeStyle = obsidian ? 'rgba(15,20,28,0.42)' : 'rgba(20,13,8,0.45)'; g.lineWidth = 4;
+    g.beginPath(); g.arc(512,512,62,0,Math.PI*2); g.stroke();
+    g.fillStyle = '#090604'; g.beginPath(); g.arc(512,512,30,0,Math.PI*2); g.fill();
     return makeTexFromCanvas(c);
   }
 
-  function buildVUTex(channelLabel) {
+  function buildVUTex(channelLabel, obsidian=false) {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 640;
     const g = c.getContext('2d');
     const bg = g.createRadialGradient(512, 360, 40, 512, 330, 620);
-    bg.addColorStop(0, '#f3dfb0');
-    bg.addColorStop(0.68, '#d4b47c');
-    bg.addColorStop(1, '#9c7844');
+    if (obsidian) {
+      bg.addColorStop(0, '#e3eaf2');
+      bg.addColorStop(0.68, '#b9c6d6');
+      bg.addColorStop(1, '#7c8ba0');
+    } else {
+      bg.addColorStop(0, '#f3dfb0');
+      bg.addColorStop(0.68, '#d4b47c');
+      bg.addColorStop(1, '#9c7844');
+    }
     g.fillStyle = bg; g.fillRect(0,0,1024,640);
 
     // Subtle vintage fiber grain
-    g.fillStyle = 'rgba(48,30,14,0.04)';
+    g.fillStyle = obsidian ? 'rgba(16,24,36,0.035)' : 'rgba(48,30,14,0.04)';
     for (let i=0;i<1600;i++) g.fillRect(Math.random()*1024, Math.random()*640, 3, 1);
 
     const cx = 512, cy = 624, R = 424;
     const aMin = -Math.PI*0.76, aMax = -Math.PI*0.24;
     const aZero = aMin + (aMax - aMin) * 0.72;
-    g.strokeStyle = '#150e09'; g.lineWidth = 9;
+    const inkMain = obsidian ? '#121820' : '#150e09';
+    const inkPeak = obsidian ? '#1c6dc4' : '#991b14';
+    g.strokeStyle = inkMain; g.lineWidth = 9;
     g.beginPath(); g.arc(cx, cy, R, aMin, aZero); g.stroke();
-    g.strokeStyle = '#991b14'; g.lineWidth = 15;
+    g.strokeStyle = inkPeak; g.lineWidth = 15;
     g.beginPath(); g.arc(cx, cy, R, aZero, aMax); g.stroke();
     const marks = [
       [0.00,'-20'], [0.22,'-10'], [0.40,'-7'], [0.56,'-5'], [0.64,'-3'],
@@ -940,29 +961,29 @@
     marks.forEach(([t, lbl]) => {
       const a = aMin + (aMax - aMin)*t;
       const isRed = t >= 0.72;
-      g.strokeStyle = isRed ? '#991b14' : '#150e09';
+      g.strokeStyle = isRed ? inkPeak : inkMain;
       g.lineWidth = (lbl==='0'||lbl==='-20'||lbl==='+3') ? 9 : 6;
       g.beginPath();
       g.moveTo(cx + Math.cos(a)*(R-38), cy + Math.sin(a)*(R-38));
       g.lineTo(cx + Math.cos(a)*(R+18), cy + Math.sin(a)*(R+18));
       g.stroke();
-      g.fillStyle = isRed ? '#991b14' : '#150e09';
+      g.fillStyle = isRed ? inkPeak : inkMain;
       g.font = 'bold 46px "Helvetica Neue", Arial';
       g.fillText(lbl, cx + Math.cos(a)*(R-92), cy + Math.sin(a)*(R-92));
     });
     for (let i=0;i<=24;i++) {
       const t = i/24;
       const a = aMin + (aMax - aMin)*t;
-      g.strokeStyle = t >= 0.72 ? '#991b14' : '#2a1d14';
+      g.strokeStyle = t >= 0.72 ? inkPeak : (obsidian ? '#223042' : '#2a1d14');
       g.lineWidth = 3;
       g.beginPath();
       g.moveTo(cx + Math.cos(a)*(R-16), cy + Math.sin(a)*(R-16));
       g.lineTo(cx + Math.cos(a)*(R+4), cy + Math.sin(a)*(R+4));
       g.stroke();
     }
-    g.fillStyle = '#150e09';
+    g.fillStyle = inkMain;
     g.font = 'bold 84px Georgia, serif'; g.fillText('VU', 512, 412);
-    g.font = 'bold 34px "Helvetica Neue", Arial'; g.fillStyle = '#402c1b';
+    g.font = 'bold 34px "Helvetica Neue", Arial'; g.fillStyle = obsidian ? '#2a3848' : '#402c1b';
     g.fillText(channelLabel, 512, 496);
     // Deep recessed bezel inner drop shadow on all 4 edges so dial sits physically INSIDE housing!
     const topSh = g.createLinearGradient(0, 0, 0, 96);
@@ -991,7 +1012,7 @@
   const platterRim    = makeCylinder(1.22, 1.22, 0.025, 128);
   const vinylMesh     = makeCylinder(1.18, 1.18, 0.024, 128);
   const labelMesh     = makeDisc(0.42, 64);
-  const spindleMesh   = makeCylinder(0.022, 0.024, 0.13, 24);
+  const spindleMesh   = makeCylinder(0.0115, 0.0135, 0.110, 24);
   const bridgeGlass   = makePlane(2.88, 0.48);
   const tubeHaloPlane = makePlane(0.62, 0.88);
   const micaDisc      = makeCylinder(0.165, 0.165, 0.018, 32);
@@ -1033,45 +1054,47 @@
   const cwPts = [[0.86, 1.155, -0.58], [1.06, 1.155, -0.94]];
   const cwShaftMesh = makeTubeAlong(cwPts, 0.020, 12);
 
-  // Authentic wide-shouldered flat-top KT88 power tube glass envelope (ZERO pointy bullet tip!)
+  // Authentic classic KT88 hourglass-waisted power tube glass envelope + flat silvered crown!
   const tubeProfile = [];
   const rawProf = [
-    [0.195, 0.00], [0.222, 0.04], [0.225, 0.16], [0.258, 0.28], [0.278, 0.42],
-    [0.280, 0.62], [0.278, 0.80], [0.262, 0.90], [0.224, 0.97], [0.162, 1.015],
-    [0.088, 1.032], [0.024, 1.038], [0.002, 1.040]
+    [0.195, 0.00], [0.220, 0.04], [0.208, 0.14], [0.214, 0.22], [0.258, 0.34],
+    [0.292, 0.48], [0.296, 0.66], [0.284, 0.82], [0.244, 0.93], [0.180, 0.995],
+    [0.098, 1.028], [0.028, 1.036], [0.002, 1.038]
   ];
   for (let i=0;i<rawProf.length-1;i++) {
-    for (let s=0;s<2;s++) {
-      const f = s/2;
+    for (let s=0;s<3;s++) {
+      const f = s/3;
       tubeProfile.push([rawProf[i][0]+(rawProf[i+1][0]-rawProf[i][0])*f, rawProf[i][1]+(rawProf[i+1][1]-rawProf[i][1])*f]);
     }
   }
   tubeProfile.push(rawProf[rawProf.length-1]);
-  const tubeGlassMesh = makeLathe(tubeProfile, 64);
+  const tubeGlassMesh = makeLathe(tubeProfile, 72);
   const tubeSocketBase = makeCylinder(0.24, 0.26, 0.12, 40);
   const tubeCollar     = makeCylinder(0.225, 0.225, 0.06, 40);
-  const tubeAnode      = makeBox(0.20, 0.54, 0.10);
+  const tubeAnode      = makeBox(0.23, 0.56, 0.058);
   const tubeTopGetter  = makeCylinder(0.14, 0.16, 0.05, 32);
-  // Twin glowing helical filaments inside each tube
-  function makeHelix(offsetX) {
+  const filCoreRod     = makeCylinder(0.0085, 0.0085, 0.48, 14);
+  const jewelBezel     = makeCylinder(0.048, 0.054, 0.022, 28);
+  // Subtle authentic recessed incandescent tungsten heaters clear of heavy anode shield
+  function makeHelix(offsetX, phase=0) {
     const pts = [];
-    for (let i=0;i<=48;i++) {
-      const t = i/48;
-      const a = t * Math.PI * 10;
-      pts.push([offsetX + Math.cos(a)*0.036, 0.24 + t*0.58, Math.sin(a)*0.036]);
+    for (let i=0;i<=84;i++) {
+      const t = i/84;
+      const a = t * Math.PI * 16 + phase;
+      pts.push([offsetX + Math.cos(a)*0.0135, 1.01 + t*0.48, Math.sin(a)*0.0135]);
     }
-    return makeTubeAlong(pts, 0.011, 8);
+    return makeTubeAlong(pts, 0.0052, 8);
   }
-  const filMeshL = makeHelix(-0.078);
-  const filMeshR = makeHelix( 0.078);
+  const filMeshL = makeHelix(-0.052, 0.0);
+  const filMeshR = makeHelix( 0.052, Math.PI);
 
-  // Strobe dot indicator tower
-  const strobeTower = makeRoundedBox(0.18, 0.22, 0.22, 0.02, 2);
-
-  // Textures
-  const labelTex = buildRecordLabelTex();
-  const vuTexL   = buildVUTex('CHANNEL L');
-  const vuTexR   = buildVUTex('CHANNEL R');
+  // Textures (dedicated Walnut Amber + Obsidian Chrome pairs!)
+  const labelTex    = buildRecordLabelTex(false);
+  const labelTexObs = buildRecordLabelTex(true);
+  const vuTexL      = buildVUTex('CHANNEL L', false);
+  const vuTexR      = buildVUTex('CHANNEL R', false);
+  const vuTexObsL   = buildVUTex('CHANNEL L', true);
+  const vuTexObsR   = buildVUTex('CHANNEL R', true);
 
   // ---------- UNIFORM LOCATIONS ----------
   const bgU = {
@@ -1154,7 +1177,11 @@
     const tubeGlow = Math.max(0.18, Math.min(1.0, 0.30 + fr.low * 1.45 + rmsAvg * 0.55));
     const spin = state.t * (33.333 / 60) * Math.PI * 2; // Authentic 33⅓ RPM!
 
-    // HUD readout update
+    // HUD readout update (cohesive accent tint across eyebrow AND telemetry values on Obsidian!)
+    const accentCss = state.palette ? 'rgba(154, 206, 248, 0.94)' : 'rgba(236, 186, 108, 0.94)';
+    const eyebrowEl = document.querySelector('.hud-eyebrow');
+    if (eyebrowEl) eyebrowEl.style.color = state.palette ? 'rgba(154, 206, 248, 0.85)' : 'rgba(218, 178, 114, 0.85)';
+    document.querySelectorAll('.tel-line b').forEach(el => { el.style.color = accentCss; });
     const subEl = document.querySelector('.hud-sub');
     if (subEl) subEl.textContent = state.palette
       ? 'Ebonized Ash & Brushed Chrome · Dual KT88 Triode Stage'
@@ -1219,13 +1246,11 @@
     draw(tableMesh, M4.compose(0, 0, -0.5, -Math.PI/2, 0, 0), [0.1,0.09,0.08], 0.04, 0.55, 9);
     gl.disable(gl.BLEND);
 
-    // 4 machined dark gunmetal & aged brass isolation feet (grounded flush, zero white bottlecap!)
-    const footDark = [0.032, 0.030, 0.029];
-    const footBrass = state.palette ? [0.46, 0.49, 0.54] : [0.54, 0.40, 0.22];
+    // 4 machined dark gunmetal & palette-matched ring isolation feet (grounded flush!)
+    const footBrass = state.palette ? [0.46, 0.50, 0.56] : [0.36, 0.26, 0.14];
     for (const [fx, fz] of [[-2.35, 1.56],[2.35, 1.56],[-2.35,-1.56],[2.35,-1.56]]) {
-      // Slightly lower plinth feet color so front rubber pads stay dark espresso-black, not grey plastic
-      draw(footBodyMesh, M4.translate(fx, 0.06, fz), [0.015, 0.014, 0.014], 0.12, 0.68, 6);
-      draw(footRingMesh, M4.translate(fx, 0.115, fz), [0.36, 0.26, 0.14], 0.88, 0.32, 3);
+      draw(footBodyMesh, M4.translate(fx, 0.06, fz), [0.012, 0.011, 0.012], 0.10, 0.72, 6);
+      draw(footRingMesh, M4.translate(fx, 0.115, fz), footBrass, 0.88, 0.30, 3);
     }
 
     // Walnut plinth (y = 0.13 .. 0.71) + Recessed dark anodized deck (y = 0.70 .. 0.755)
@@ -1249,12 +1274,12 @@
     }
     draw(platterRim,  M4.translate(px, 0.942, pz), brass, 0.94, 0.22, 3);
     draw(vinylMesh,   M4.compose(px, 0.966, pz, 0, -spin, 0), [0.015,0.015,0.016], 0.18, 0.22, 4);
-    draw(labelMesh,   M4.compose(px, 0.980, pz, 0, Math.PI * 0.5 - 0.24 - (spin - 6.53 * (33.333 / 60) * Math.PI * 2), 0), [1,1,1], 0.02, 0.88, 5, { tex: labelTex });
-    draw(spindleMesh, M4.translate(px, 1.035, pz), brass, 0.96, 0.16, 3);
+    draw(labelMesh,   M4.compose(px, 0.980, pz, 0, Math.PI * 0.5 - 0.24 - (spin - 6.53 * (33.333 / 60) * Math.PI * 2), 0), [1,1,1], 0.02, 0.88, 5, { tex: state.palette ? labelTexObs : labelTex });
+    draw(spindleMesh, M4.translate(px, 1.032, pz), brass, 0.96, 0.16, 3);
 
-    // Sleek Machined Strobe Lamp Cap (clean minimal recessed amber slit facing platter — ZERO protruding block!)
-    draw(strobeDome, M4.translate(-2.16, 0.825, 0.92), [0.09, 0.085, 0.082], 0.85, 0.30, 2);
-    draw(strobeCap,  M4.translate(-2.16, 0.915, 0.92), [0.62, 0.48, 0.26], 0.92, 0.24, 3);
+    // Sleek Machined Strobe Lamp Cap (clean minimal recessed slit facing platter!)
+    draw(strobeDome, M4.translate(-2.16, 0.825, 0.92), [0.08, 0.08, 0.085], 0.85, 0.30, 2);
+    draw(strobeCap,  M4.translate(-2.16, 0.915, 0.92), state.palette ? [0.58, 0.62, 0.68] : [0.62, 0.48, 0.26], 0.92, 0.24, 3);
 
     // S-Shaped Brushed Aluminum Tonearm + Precision Gimbal + Counterweight + Detailed Headshell
     draw(armBaseCollar, M4.translate(0.86, 0.80, -0.58), brass, 0.94, 0.24, 3);
@@ -1263,13 +1288,15 @@
     draw(armTubeMesh,   M4.identity(), alumHi, 0.96, 0.16, 2);
     draw(cwShaftMesh,   M4.identity(), alumHi, 0.95, 0.20, 2);
     draw(counterWeight, M4.compose(1.03, 1.155, -0.89, Math.PI/2, -0.50, 0), brass, 0.94, 0.22, 3);
-    // Detailed angled headshell + brass twin mounting screws + cartridge dropping cleanly onto vinyl groove
+    // Detailed angled headshell (gunmetal highlight + finger lift lever!) + twin screws + cartridge
     const microBob = (fr.low - 0.10) * 0.003;
     const hsM = M4.compose(0.18, 1.11 + microBob, 0.62, 0.05, -0.44, 0);
-    draw(unitBox, M4.mul(hsM, M4.scale(0.105, 0.024, 0.23)), matteB, 0.35, 0.38, 6);
+    draw(unitBox, M4.mul(hsM, M4.scale(0.108, 0.024, 0.235)), state.palette ? [0.24, 0.26, 0.30] : [0.16, 0.15, 0.14], 0.82, 0.28, 2);
+    // Machined brushed finger-lift lever protruding to the right side of the headshell
+    draw(unitBox, M4.mul(hsM, M4.compose(0.082, 0.008, 0.04, 0, -0.25, 0.12, 0.095, 0.012, 0.016)), alumHi, 0.96, 0.16, 2);
     draw(screwPin, M4.mul(hsM, M4.translate(-0.028, 0.016, 0.03)), brass, 0.95, 0.20, 3);
     draw(screwPin, M4.mul(hsM, M4.translate( 0.028, 0.016, 0.03)), brass, 0.95, 0.20, 3);
-    draw(unitBox, M4.mul(hsM, M4.compose(0, -0.052, 0.04, 0,0,0, 0.082, 0.072, 0.14)), [0.08, 0.075, 0.07], 0.45, 0.36, 6);
+    draw(unitBox, M4.mul(hsM, M4.compose(0, -0.052, 0.04, 0,0,0, 0.082, 0.072, 0.14)), [0.11, 0.105, 0.10], 0.55, 0.34, 2);
     draw(unitBox, M4.mul(hsM, M4.compose(0, -0.088, 0.06, 0,0,0, 0.068, 0.022, 0.11)), brass, 0.94, 0.24, 3);
     draw(unitBox, M4.mul(hsM, M4.compose(0, -0.108, 0.08, 0,0,0, 0.012, 0.035, 0.012)), alumHi, 0.96, 0.18, 2);
 
@@ -1299,10 +1326,10 @@
       }
     }
 
-    // Twin Analog VU Meters (angled back 28° for razor-sharp hero readability!)
+    // Twin Analog VU Meters (palette-matched cool slate paper on Obsidian!)
     const vuList = [
-      { x: 1.36, tex: vuTexL, rms: fr.rmsL },
-      { x: 2.14, tex: vuTexR, rms: fr.rmsR },
+      { x: 1.36, tex: state.palette ? vuTexObsL : vuTexL, rms: fr.rmsL },
+      { x: 2.14, tex: state.palette ? vuTexObsR : vuTexR, rms: fr.rmsR },
     ];
     for (const vu of vuList) {
       const mBase = M4.compose(vu.x, 0.99, 0.50, -0.44, 0, 0);
@@ -1321,32 +1348,40 @@
       draw(vuPivotPin, M4.mul(mBase, M4.compose(0, -0.175, 0.153, Math.PI/2, 0, 0)), brass, 0.94, 0.22, 3);
     }
 
-    // 3 Machined Knurled Brass Rotary Controls (slender hairline brass indicator!) + Power Toggle
+    // 3 Machined Knurled Rotary Controls (palette-matched steel vs brass!) + Power Toggle
+    const knobCol = state.palette ? [0.56, 0.60, 0.66] : [0.58, 0.44, 0.24];
+    const collarColEarly = state.palette ? [0.58, 0.62, 0.68] : [0.68, 0.52, 0.28];
     [1.16, 1.66, 2.16].forEach((kx, idx) => {
-      draw(knobMesh, M4.translate(kx, 0.825, 1.24), [0.58, 0.44, 0.24], 0.93, 0.26, 3);
+      draw(knobMesh, M4.translate(kx, 0.825, 1.24), knobCol, 0.93, 0.26, 3);
       draw(knobCapMesh, M4.translate(kx, 0.900, 1.24), alum, 0.88, 0.30, 2);
       const indA = -0.6 + idx * 0.55 + fr.low * 0.08;
       draw(unitBox, M4.compose(kx + Math.sin(indA)*0.072, 0.909, 1.24 - Math.cos(indA)*0.072, 0, -indA, 0, 0.008, 0.005, 0.042), brass, 0.95, 0.22, 3);
     });
-    // Clean metallic power toggle + dark-rimmed amber pilot bezel (NO floating white pill!)
+    // Clean metallic power toggle + pilot bezel
     draw(toggleCollar,  M4.translate(0.76, 0.775, 1.24), brass, 0.94, 0.24, 3);
     draw(toggleLever,   M4.compose(0.76, 0.835, 1.24, -0.32, 0, 0), alumHi, 0.96, 0.18, 2);
-    draw(jewelLampMesh, M4.translate(0.56, 0.768, 1.24), [0.85, 0.36, 0.08], 0, 0.2, 7, { emit: 0.95 + tubeGlow * 0.45, emitColor: state.palette ? [0.35,0.75,1.0] : [0.95, 0.36, 0.06] });
+    draw(jewelBezel,    M4.translate(0.56, 0.764, 1.24), collarColEarly, 0.94, 0.24, 3);
+    draw(jewelLampMesh, M4.translate(0.56, 0.774, 1.24), glowCol, 0, 0.18, 7, { emit: 1.05 + tubeGlow * 0.45, emitColor: state.palette ? [0.35,0.75,1.0] : [0.95, 0.36, 0.06] });
 
-    // Twin Classic KT88 Vacuum Tube Internals (socket, brass collar, twin mica spacers, support rods, anode, glowing cathode heater rods!)
+    // Twin Classic KT88 Vacuum Tube Internals (socket, collar, mica spacers, rods, slim anode, unbroken coiled filaments!)
+    const collarCol = state.palette ? [0.58, 0.62, 0.68] : [0.68, 0.52, 0.28];
     for (const tx of [-2.06, 2.06]) {
       const tz = -1.24;
-      draw(tubeSocketBase, M4.translate(tx, 0.815, tz), [0.045, 0.043, 0.044], 0.22, 0.52, 6);
-      draw(tubeCollar,     M4.translate(tx, 0.885, tz), [0.68, 0.52, 0.28], 0.95, 0.22, 3);
-      draw(tubeAnode,      M4.translate(tx, 1.25,  tz), [0.08, 0.08, 0.09], 0.80, 0.48, 2);
-      draw(micaDisc,       M4.translate(tx, 0.96,  tz), [0.24, 0.23, 0.21], 0.15, 0.70, 6);
-      draw(micaDisc,       M4.translate(tx, 1.54,  tz), [0.24, 0.23, 0.21], 0.15, 0.70, 6);
+      draw(tubeSocketBase, M4.translate(tx, 0.815, tz), [0.042, 0.041, 0.044], 0.22, 0.52, 6);
+      draw(tubeCollar,     M4.translate(tx, 0.885, tz), collarCol, 0.95, 0.22, 3);
+      draw(tubeAnode,      M4.translate(tx, 1.25,  tz - 0.015), [0.075, 0.075, 0.085], 0.80, 0.46, 2);
+      draw(micaDisc,       M4.translate(tx, 0.96,  tz), [0.22, 0.21, 0.20], 0.15, 0.70, 6);
+      draw(micaDisc,       M4.translate(tx, 1.54,  tz), [0.22, 0.21, 0.20], 0.15, 0.70, 6);
       draw(tubeRod,        M4.translate(tx - 0.125, 1.25, tz), alumHi, 0.95, 0.22, 2);
       draw(tubeRod,        M4.translate(tx + 0.125, 1.25, tz), alumHi, 0.95, 0.22, 2);
-    // Check heater rods slightly warmer rich orange-amber (not pale yellow bars!)
-      const filPow = 1.15 + tubeGlow * 1.15;
-      draw(glowHeaterRod,  M4.translate(tx - 0.048, 1.24, tz + 0.055), [1.0, 0.36, 0.05], 0, 0.1, 7, { emit: filPow, emitColor: state.palette ? [0.36,0.78,1.0] : [1.0, 0.34, 0.04] });
-      draw(glowHeaterRod,  M4.translate(tx + 0.048, 1.24, tz + 0.055), [1.0, 0.26, 0.03], 0, 0.1, 7, { emit: filPow * 0.88, emitColor: state.palette ? [0.24,0.62,1.0] : [1.0, 0.24, 0.03] });
+      // Refined warm incandescent ember tungsten heaters (less neon-spring, more authentic KT88 tube glow!)
+      const filPow = 1.05 + tubeGlow * 0.90;
+      const filCoreCol = state.palette ? [0.62, 0.86, 1.0] : [1.0, 0.48, 0.10];
+      const filCoilCol = state.palette ? [0.22, 0.56, 0.95] : [0.92, 0.20, 0.02];
+      draw(filCoreRod, M4.translate(tx - 0.052, 1.25, tz + 0.048), filCoreCol, 0, 0.1, 7, { emit: filPow * 0.72, emitColor: filCoreCol });
+      draw(filCoreRod, M4.translate(tx + 0.052, 1.25, tz + 0.048), filCoreCol, 0, 0.1, 7, { emit: filPow * 0.72, emitColor: filCoreCol });
+      draw(filMeshL,   M4.translate(tx, 0, tz + 0.048), filCoilCol, 0, 0.1, 7, { emit: filPow * 0.92, emitColor: filCoilCol });
+      draw(filMeshR,   M4.translate(tx, 0, tz + 0.048), filCoilCol, 0, 0.1, 7, { emit: filPow * 0.92, emitColor: filCoilCol });
     }
 
     // 3. Translucent & Additive Glow Pass (soft tube orange core aura, clear glass envelopes, smoked FFT acrylic, glossy VU glass!)
@@ -1435,13 +1470,13 @@
   }
   function lerp(a, b, t) { return a + (b - a) * t; }
   function applyCineCamera(sec) {
-    // 4-act smooth studio dolly choreography synced to 16.0s track
+    // Bold cinematic 4-act dolly + intimate KT88/VU macro glide (ZERO foot-pad clipping!)
     const keys = [
-      { t: 0.0,  yaw:  0.42, pitch: 0.35, dist: 9.25, tx:  0.06, ty: 0.85, tz: -0.04 },
-      { t: 4.0,  yaw:  0.22, pitch: 0.41, dist: 8.75, tx:  0.02, ty: 0.86, tz: -0.04 },
-      { t: 8.2,  yaw: -0.20, pitch: 0.56, dist: 7.45, tx: -0.22, ty: 0.90, tz:  0.06 },
-      { t: 12.2, yaw:  0.34, pitch: 0.35, dist: 7.95, tx:  0.22, ty: 0.90, tz: -0.04 },
-      { t: 16.0, yaw:  0.24, pitch: 0.41, dist: 8.85, tx:  0.04, ty: 0.86, tz: -0.04 },
+      { t: 0.0,  yaw: -0.36, pitch: 0.36, dist: 9.25, tx:  0.00, ty: 0.86, tz: -0.02 },
+      { t: 3.6,  yaw:  0.24, pitch: 0.41, dist: 8.85, tx:  0.04, ty: 0.86, tz: -0.04 },
+      { t: 7.4,  yaw: -0.18, pitch: 0.56, dist: 8.65, tx: -0.18, ty: 0.86, tz:  0.04 },
+      { t: 11.4, yaw:  0.34, pitch: 0.24, dist: 4.95, tx:  1.42, ty: 1.06, tz: -0.22 },
+      { t: 15.6, yaw:  0.34, pitch: 0.34, dist: 9.10, tx:  0.02, ty: 0.86, tz: -0.02 },
     ];
     const t = Math.max(0, Math.min(16.0, sec));
     let k0 = keys[0], k1 = keys[keys.length - 1];
