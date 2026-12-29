@@ -9,12 +9,12 @@
     "active_laser_blocks": true,
     "terminal_hack_disables_laser": true,
     "relic_stolen": true,
-    "extraction_victory": false,
+    "extraction_victory": true,
     "restart_resets_cleanly": true,
     "sentinel_capture_works": true
   },
-  "passed": 8,
+  "passed": 9,
   "total": 9,
-  "all_passed": false,
-  "elapsed_s": 4.4
+  "all_passed": true,
+  "elapsed_s": 4.3
 }

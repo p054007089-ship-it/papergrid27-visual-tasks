@@ -67,17 +67,17 @@ def main():
         checks["terminal_hack_disables_laser"] = bool(s_hack["terminalHacked"] and s_hack["mode"] == "playing")
         page.screenshot(path=str(SHOT_HACK), type="png")
 
-        # 6) Pass through offline gate & approach Gold Cipher Relic (clean vault shot!)
-        page.evaluate("window.__NOIR__.setGuard(2, -4.0, -7.2, 1.57, 'PATROL'); window.__NOIR__.setPlayer(0.0, -4.8, Math.PI); window.__NOIR__.step(0.6);")
-        page.wait_for_timeout(220)
+        # 6) Pass through offline gate & approach Gold Cipher Relic (keep north vault guard in far corner)
+        page.evaluate("window.__NOIR__.setGuard(2, 4.0, -7.4, -1.57, 'PATROL'); window.__NOIR__.setPlayer(0.0, -4.8, Math.PI); window.__NOIR__.step(0.16);")
+        page.wait_for_timeout(120)
         page.screenshot(path=str(SHOT_VAULT), type="png")
         page.keyboard.press("KeyE")
-        page.wait_for_timeout(200)
+        page.wait_for_timeout(120)
         s_rel = page.evaluate("window.__NOIR__.getState()")
-        checks["relic_stolen"] = bool(s_rel["relicTaken"])
+        checks["relic_stolen"] = bool(s_rel["relicTaken"] and s_rel["mode"] == "playing")
 
         # 7) Extract at SW skylight -> deterministic clean mission victory ESCAPED!
-        page.evaluate("window.__NOIR__.setGuard(0, -2.8, 1.2, 3.14, 'PATROL'); window.__NOIR__.setGuard(1, 9.2, 1.2, 3.14, 'PATROL'); window.__NOIR__.setGuard(2, -4.0, -7.2, 1.57, 'PATROL'); window.__NOIR__.setPlayer(-9.2, 6.4, 0); window.__NOIR__.step(0.16);")
+        page.evaluate("window.__NOIR__.setGuard(0, -2.8, 1.2, 3.14, 'PATROL'); window.__NOIR__.setGuard(1, 9.2, 1.2, 3.14, 'PATROL'); window.__NOIR__.setGuard(2, 4.0, -7.4, -1.57, 'PATROL'); window.__NOIR__.setPlayer(-9.2, 6.4, 0); window.__NOIR__.step(0.16);")
         page.wait_for_timeout(260)
         s_win = page.evaluate("window.__NOIR__.getState()")
         checks["extraction_victory"] = (s_win["mode"] == "won")
