@@ -1,0 +1,20 @@
+{
+  "engine": "PlayCanvas 2.25.0 (MIT, offline bundled)",
+  "console_errors": 0,
+  "error_samples": [],
+  "checks": {
+    "playcanvas_loaded_title": true,
+    "wall_occluded_los": true,
+    "coin_lure_suspicious": true,
+    "active_laser_blocks": true,
+    "terminal_hack_disables_laser": true,
+    "relic_stolen": true,
+    "extraction_victory": false,
+    "restart_resets_cleanly": true,
+    "sentinel_capture_works": true
+  },
+  "passed": 8,
+  "total": 9,
+  "all_passed": false,
+  "elapsed_s": 5.6
+}

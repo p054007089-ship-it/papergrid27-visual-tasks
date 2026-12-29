@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 720" width="960" height="720">
+  <rect width="960" height="720" fill="#101318" />
+  <g stroke="#24303e" stroke-width="1">
+    <line x1="80" y1="80" x2="880" y2="80"/><line x1="80" y1="200" x2="880" y2="200"/>
+    <line x1="80" y1="320" x2="880" y2="320"/><line x1="80" y1="440" x2="880" y2="440"/>
+    <line x1="80" y1="560" x2="880" y2="560"/><line x1="80" y1="640" x2="880" y2="640"/>
+    <line x1="80" y1="80" x2="80" y2="640"/><line x1="280" y1="80" x2="280" y2="640"/>
+    <line x1="480" y1="80" x2="480" y2="640"/><line x1="680" y1="80" x2="680" y2="640"/>
+    <line x1="880" y1="80" x2="880" y2="640"/>
+  </g>
+  <!-- Title -->
+  <text x="48" y="46" fill="#d9b16e" font-family="Helvetica, Arial" font-size="14" letter-spacing="4">NOIR VAULT — ARCHITECTURAL FLOORPLAN (24m × 18m)</text>
+  <!-- Outer walls (scale: x*32 + 480, z*30 + 360) -->
+  <rect x="88" y="83" width="784" height="554" fill="#171d26" stroke="#8a96a6" stroke-width="10"/>
+  <!-- Vault divider -->
+  <rect x="141" y="305" width="256" height="20" fill="#525c6b"/>
+  <rect x="563" y="305" width="256" height="20" fill="#525c6b"/>
+  <!-- Laser gate -->
+  <line x1="397" y1="315" x2="563" y2="315" stroke="#ff3b4a" stroke-width="6" stroke-dasharray="10,6"/>
+  <text x="480" y="294" fill="#ff737d" text-anchor="middle" font-family="Helvetica" font-size="11" letter-spacing="2">LASER GATE (HACK TERMINAL)</text>
+  <!-- Pillars -->
+  <rect x="272" y="453" width="70" height="66" fill="#46505e" stroke="#9aa6b8"/>
+  <rect x="429" y="420" width="102" height="48" fill="#46505e" stroke="#9aa6b8"/>
+  <rect x="614" y="435" width="64" height="66" fill="#46505e" stroke="#9aa6b8"/>
+  <rect x="253" y="159" width="58" height="66" fill="#46505e" stroke="#9aa6b8"/>
+  <rect x="649" y="159" width="58" height="66" fill="#46505e" stroke="#9aa6b8"/>
+  <!-- Patrol loops -->
+  <polygon points="218,402 390,396 390,546 218,534" fill="none" stroke="#f0b050" stroke-width="2" stroke-dasharray="6,6"/>
+  <polygon points="576,546 781,540 781,396 576,396" fill="none" stroke="#f0b050" stroke-width="2" stroke-dasharray="6,6"/>
+  <polygon points="352,222 608,222 608,138 352,138" fill="none" stroke="#f0b050" stroke-width="2" stroke-dasharray="6,6"/>
+  <!-- Player Spawn / Extraction -->
+  <circle cx="186" cy="552" r="32" fill="rgba(72,216,158,0.16)" stroke="#48d89e" stroke-width="2"/>
+  <text x="186" y="556" fill="#7cf0be" text-anchor="middle" font-family="Helvetica" font-size="11">SPAWN / EXFIL</text>
+  <!-- Terminal -->
+  <rect x="741" y="508" width="28" height="28" rx="4" fill="#d9a043" stroke="#fff3d1" stroke-width="2"/>
+  <text x="755" y="558" fill="#f5c676" text-anchor="middle" font-family="Helvetica" font-size="11">TERMINAL [E]</text>
+  <!-- Relic -->
+  <polygon points="480,162 496,180 480,198 464,180" fill="#f2c45a" stroke="#fff7d6" stroke-width="2"/>
+  <text x="480" y="218" fill="#ffd978" text-anchor="middle" font-family="Helvetica" font-size="11">CIPHER RELIC [E]</text>
+  <text x="48" y="688" fill="#8b96a6" font-family="Helvetica" font-size="11">PaperGrid27 · Original Blueprint (MIT License) · Coordinates map 1:1 to level_layout.json</text>
+</svg>

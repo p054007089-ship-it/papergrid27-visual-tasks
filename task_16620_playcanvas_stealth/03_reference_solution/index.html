@@ -1,0 +1,1169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NOIR VAULT — PlayCanvas 3D Stealth Infiltration</title>
+<style>
+  :root {
+    --ink: #f3ede2;
+    --muted: rgba(226, 218, 204, 0.66);
+    --brass: #e0b366;
+    --emerald: #48d89e;
+    --crimson: #ff5560;
+    --glass: rgba(12, 16, 22, 0.72);
+    --line: rgba(224, 179, 102, 0.24);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #0c1016; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Inter", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  #application-canvas { display: block; width: 100vw; height: 100vh; }
+
+  .hud-tl {
+    position: fixed; top: 26px; left: 32px; pointer-events: none; z-index: 10;
+  }
+  .eyebrow {
+    font-size: 9.5px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--brass); margin-bottom: 4px;
+  }
+  .title {
+    font-family: Georgia, "Times New Roman", serif; font-size: 28px; font-weight: 400; letter-spacing: 0.08em;
+    text-shadow: 0 2px 14px rgba(0,0,0,0.65);
+  }
+  .objective {
+    margin-top: 8px; font-size: 11.5px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--ink); display: inline-flex; align-items: center; gap: 8px;
+    padding: 5px 12px; background: var(--glass); border-left: 2px solid var(--brass);
+    backdrop-filter: blur(8px);
+  }
+  .objective .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brass); }
+  .objective.done .dot { background: var(--emerald); }
+  .objective.danger .dot { background: var(--crimson); }
+
+  .hud-tr {
+    position: fixed; top: 26px; right: 32px; pointer-events: none; z-index: 10;
+    display: flex; gap: 18px; align-items: flex-start; font-variant-numeric: tabular-nums;
+    background: var(--glass); border: 1px solid rgba(255,255,255,0.08);
+    padding: 10px 18px; backdrop-filter: blur(8px);
+  }
+  .stat { text-align: right; }
+  .stat-k { font-size: 9px; letter-spacing: 0.20em; text-transform: uppercase; color: var(--muted); }
+  .stat-v { font-size: 16px; font-weight: 600; color: var(--ink); margin-top: 1px; }
+  .stat-v.alert { color: var(--crimson); }
+  .stat-v.ok { color: var(--emerald); }
+  .stat-v.gold { color: var(--brass); }
+
+  .hud-bottom {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 16px; align-items: center; pointer-events: none; z-index: 10;
+    font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted);
+    background: var(--glass); border: 1px solid rgba(255,255,255,0.08); padding: 7px 16px;
+    backdrop-filter: blur(8px); white-space: nowrap;
+  }
+  .hud-bottom kbd {
+    font-family: inherit; font-weight: 600; color: var(--ink);
+    border: 1px solid var(--line); padding: 1px 6px; margin-right: 4px; font-size: 9.5px;
+  }
+
+  .prompt-pill {
+    position: fixed; left: 50%; bottom: 82px; transform: translateX(-50%);
+    pointer-events: none; z-index: 12; display: none;
+    padding: 8px 18px; background: rgba(14, 18, 24, 0.92);
+    border: 1px solid var(--brass); color: #fff6e4;
+    font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase;
+    box-shadow: 0 8px 26px rgba(0,0,0,0.52);
+  }
+  .prompt-pill.show { display: block; }
+
+  .hud-tl, .hud-tr, .hud-bottom { transition: opacity 0.25s; }
+  body.mode-title .hud-tl, body.mode-title .hud-tr, body.mode-title .hud-bottom,
+  body.mode-end .hud-bottom { opacity: 0; pointer-events: none; }
+  .banner-overlay {
+    position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: row;
+    justify-content: space-between; align-items: flex-end; padding: 0 44px 28px;
+    background: linear-gradient(to top, rgba(7,9,13,0.94) 0%, rgba(7,9,13,0.58) 18%, rgba(7,9,13,0.0) 36%);
+    transition: opacity 0.28s; gap: 32px;
+  }
+  .banner-copy { max-width: 700px; }
+  .banner-overlay.hidden { opacity: 0; pointer-events: none; }
+  .banner-kicker {
+    font-size: 9.5px; letter-spacing: 0.28em; text-transform: uppercase; color: var(--brass); margin-bottom: 5px;
+  }
+  .banner-h1 {
+    font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: clamp(32px, 4.2vw, 48px);
+    letter-spacing: 0.08em; line-height: 1.02; margin-bottom: 6px;
+    text-shadow: 0 4px 20px rgba(0,0,0,0.8);
+  }
+  .banner-sub {
+    max-width: 640px; font-size: 12.5px; color: rgba(235,228,214,0.82); line-height: 1.45; margin-bottom: 0;
+  }
+  .cta {
+    cursor: pointer; background: var(--brass); color: #120e09; border: none;
+    padding: 12px 28px; font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+    transition: transform 0.14s, background 0.14s;
+  }
+  .cta:hover { background: #f2ca80; transform: translateY(-1px); }
+</style>
+</head>
+<body>
+<canvas id="application-canvas"></canvas>
+
+<div class="hud-tl">
+  <div class="eyebrow">PlayCanvas 2.25 &middot; Architectural Stealth</div>
+  <div class="title">NOIR VAULT</div>
+  <div class="objective" id="hud-obj"><span class="dot"></span><span id="obj-text">Hack East Relay Terminal</span></div>
+</div>
+
+<div class="hud-tr">
+  <div class="stat"><div class="stat-k">Alert</div><div class="stat-v" id="st-alert">0%</div></div>
+  <div class="stat"><div class="stat-k">Laser</div><div class="stat-v alert" id="st-laser">ARMED</div></div>
+  <div class="stat"><div class="stat-k">Relic</div><div class="stat-v" id="st-relic">VAULT</div></div>
+  <div class="stat"><div class="stat-k">Coins</div><div class="stat-v gold" id="st-coins">3</div></div>
+  <div class="stat"><div class="stat-k">Time</div><div class="stat-v" id="st-time">00:00</div></div>
+</div>
+
+<div class="prompt-pill" id="prompt-pill">[E] Hack Terminal</div>
+
+<div class="hud-bottom">
+  <span><kbd>WASD</kbd>Move</span>
+  <span><kbd>Shift</kbd>Sneak</span>
+  <span><kbd>Q</kbd>Decoy Coin</span>
+  <span><kbd>E</kbd>Interact</span>
+  <span><kbd>R</kbd>Restart</span>
+</div>
+
+<div class="banner-overlay" id="overlay">
+  <div class="banner-copy">
+    <div class="banner-kicker" id="ov-kicker">Midnight Museum Atrium &middot; 3 Sentinels</div>
+    <div class="banner-h1" id="ov-title">NOIR VAULT</div>
+    <div class="banner-sub" id="ov-sub">Slip behind concrete pillars to break raycasted sightlines, lure sentinels with brass decoy coins, hack the east relay terminal to drop the laser gate, steal the cipher relic, and extract through the skylight.</div>
+  </div>
+  <button class="cta" id="btn-start">Enter Vault</button>
+</div>
+
+<script src="../02_input_assets/playcanvas.min.js"></script>
+<script src="../02_input_assets/level_layout.js"></script>
+<script>
+(() => {
+  'use strict';
+  const LVL = window.NOIR_LEVEL;
+  const canvas = document.getElementById('application-canvas');
+
+  // ---------- PROCEDURAL PBR TEXTURES (ZERO EXTERNAL ASSETS) ----------
+  function makeCanvasTex(device, size, drawFn, srgb = true) {
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    const g = c.getContext('2d');
+    drawFn(g, size);
+    const tex = new pc.Texture(device, {
+      width: size, height: size,
+      format: pc.PIXELFORMAT_RGBA8,
+      mipmaps: true,
+      addressU: pc.ADDRESS_REPEAT,
+      addressV: pc.ADDRESS_REPEAT,
+    });
+    tex.srgb = srgb;
+    tex.setSource(c);
+    return tex;
+  }
+
+  function makeColorMat(color, metal = 0.0, gloss = 0.5, emit = null, emitInt = 1.0, opacity = 1.0) {
+    const m = new pc.StandardMaterial();
+    m.diffuse = new pc.Color(color[0], color[1], color[2]);
+    m.metalness = metal;
+    m.gloss = gloss;
+    if (emit) {
+      m.emissive = new pc.Color(emit[0], emit[1], emit[2]);
+      m.emissiveIntensity = emitInt;
+    }
+    if (opacity < 1.0) {
+      m.opacity = opacity;
+      m.blendType = pc.BLEND_NORMAL;
+      m.depthWrite = false;
+    }
+    m.update();
+    return m;
+  }
+
+  // ---------- WEB AUDIO FOLEY ----------
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  function tone(freq, dur, vol = 0.08, type = 'sine', slideTo = null) {
+    if (!audioCtx) return;
+    const t0 = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t0);
+    if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+    g.gain.setValueAtTime(0.001, t0);
+    g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  const sfxCoin    = () => { tone(2480, 0.22, 0.08, 'triangle', 1820); setTimeout(() => tone(3120, 0.16, 0.05, 'sine', 2600), 65); };
+  const sfxHack    = () => { [520, 680, 880, 1170].forEach((f, i) => setTimeout(() => tone(f, 0.14, 0.07, 'sine'), i * 65)); };
+  const sfxRelic   = () => { [440, 660, 880, 1320].forEach((f, i) => setTimeout(() => tone(f, 0.28, 0.07, 'triangle'), i * 55)); };
+  const sfxAlert   = () => { tone(240, 0.18, 0.08, 'sawtooth', 180); };
+  const sfxEscape  = () => { [392, 494, 587, 784].forEach((f, i) => setTimeout(() => tone(f, 0.45, 0.09, 'triangle'), i * 95)); };
+  const sfxCaught  = () => { tone(190, 0.42, 0.12, 'sawtooth', 85); };
+
+  // ---------- GEOMETRY COLLISION & RAYCAST HELPERS ----------
+  const obstacles = LVL.walls.map(w => ({
+    id: w.id, minX: w.x - w.w / 2, maxX: w.x + w.w / 2, minZ: w.z - w.d / 2, maxZ: w.z + w.d / 2,
+    x: w.x, z: w.z, w: w.w, d: w.d, h: w.h
+  }));
+  const laserAABB = {
+    minX: LVL.laserGate.x - LVL.laserGate.width / 2,
+    maxX: LVL.laserGate.x + LVL.laserGate.width / 2,
+    minZ: LVL.laserGate.z - LVL.laserGate.depth / 2,
+    maxZ: LVL.laserGate.z + LVL.laserGate.depth / 2,
+  };
+
+  function resolveCircleAABB(px, pz, r, b) {
+    const cx = Math.max(b.minX, Math.min(px, b.maxX));
+    const cz = Math.max(b.minZ, Math.min(pz, b.maxZ));
+    const dx = px - cx, dz = pz - cz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= r * r) return [px, pz, false];
+    if (d2 > 1e-6) {
+      const d = Math.sqrt(d2);
+      return [cx + (dx / d) * r, cz + (dz / d) * r, true];
+    }
+    const left = px - b.minX, right = b.maxX - px, top = pz - b.minZ, bot = b.maxZ - pz;
+    const m = Math.min(left, right, top, bot);
+    if (m === left) return [b.minX - r, pz, true];
+    if (m === right) return [b.maxX + r, pz, true];
+    if (m === top) return [px, b.minZ - r, true];
+    return [px, b.maxZ + r, true];
+  }
+
+  function rayIntersectAABB(ox, oz, dx, dz, b, maxT) {
+    let tmin = 0, tmax = maxT;
+    if (Math.abs(dx) < 1e-8) { if (ox < b.minX || ox > b.maxX) return maxT; }
+    else {
+      const inv = 1 / dx;
+      let t1 = (b.minX - ox) * inv, t2 = (b.maxX - ox) * inv;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return maxT;
+    }
+    if (Math.abs(dz) < 1e-8) { if (oz < b.minZ || oz > b.maxZ) return maxT; }
+    else {
+      const inv = 1 / dz;
+      let t1 = (b.minZ - oz) * inv, t2 = (b.maxZ - oz) * inv;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2);
+      if (tmin > tmax) return maxT;
+    }
+    return tmin > 0 ? tmin : maxT;
+  }
+
+  function castWallRay(ox, oz, angle, maxRange) {
+    const dx = Math.sin(angle), dz = Math.cos(angle);
+    let best = maxRange;
+    for (let i = 0; i < obstacles.length; i++) {
+      const h = rayIntersectAABB(ox, oz, dx, dz, obstacles[i], best);
+      if (h < best) best = h;
+    }
+    return best;
+  }
+
+  function hasLineOfSight(ax, az, bx, bz) {
+    const dx = bx - ax, dz = bz - az;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.05) return true;
+    const ndx = dx / dist, ndz = dz / dist;
+    for (let i = 0; i < obstacles.length; i++) {
+      if (rayIntersectAABB(ax, az, ndx, ndz, obstacles[i], dist - 0.15) < dist - 0.15) return false;
+    }
+    return true;
+  }
+
+  // ---------- INIT PLAYCANVAS 2.25 ----------
+  const app = new pc.Application(canvas, {
+    graphicsDeviceOptions: { antialias: true, alpha: false, preserveDrawingBuffer: true },
+    keyboard: new pc.Keyboard(window),
+  });
+  app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
+  app.setCanvasResolution(pc.RESOLUTION_AUTO);
+  window.addEventListener('resize', () => app.resizeCanvas());
+
+  app.scene.ambientLight = new pc.Color(0.25, 0.30, 0.39);
+  app.scene.toneMapping = pc.TONEMAP_ACES;
+  app.scene.exposure = 1.32;
+  app.scene.fog.type = pc.FOG_EXP2;
+  app.scene.fog.color = new pc.Color(0.052, 0.068, 0.098);
+  app.scene.fog.density = 0.012;
+
+  // Procedural Slate Floor & Board-Formed Concrete Textures
+  const floorAlb = makeCanvasTex(app.graphicsDevice, 512, (g, s) => {
+    g.fillStyle = '#1d242e'; g.fillRect(0, 0, s, s);
+    const tile = s / 4;
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+      const shade = 27 + ((r * 7 + c * 13) % 9);
+      g.fillStyle = `rgb(${shade},${shade + 6},${shade + 14})`;
+      g.fillRect(c * tile + 2, r * tile + 2, tile - 4, tile - 4);
+      // Subtle slate sheen streaks
+      g.fillStyle = 'rgba(130,158,192,0.04)';
+      for (let k = 0; k < 6; k++) {
+        g.fillRect(c * tile + 4 + ((k * 37 + r * 19) % (tile - 24)), r * tile + 4 + k * 20, 22, 2);
+      }
+    }
+    g.strokeStyle = 'rgba(8,11,16,0.85)'; g.lineWidth = 3;
+    for (let i = 0; i <= 4; i++) {
+      g.beginPath(); g.moveTo(i * tile, 0); g.lineTo(i * tile, s); g.stroke();
+      g.beginPath(); g.moveTo(0, i * tile); g.lineTo(s, i * tile); g.stroke();
+    }
+  }, true);
+
+  const floorGloss = makeCanvasTex(app.graphicsDevice, 512, (g, s) => {
+    g.fillStyle = '#848484'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 18; i++) {
+      const x = (i * 97 + 40) % s, y = (i * 151 + 70) % s, rad = 46 + (i % 4) * 26;
+      const rg = g.createRadialGradient(x, y, 4, x, y, rad);
+      rg.addColorStop(0, 'rgba(245,245,245,0.65)');
+      rg.addColorStop(1, 'rgba(245,245,245,0)');
+      g.fillStyle = rg; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+  }, false);
+
+  // Crisp soft-edged extraction skylight floor reticle (NO flat cyan sticker disc!)
+  const exfilTex = makeCanvasTex(app.graphicsDevice, 512, (g, s) => {
+    g.clearRect(0, 0, s, s);
+    const cx = s / 2, cy = s / 2;
+    const rg = g.createRadialGradient(cx, cy, 12, cx, cy, 240);
+    rg.addColorStop(0.0, 'rgba(72,226,164,0.34)');
+    rg.addColorStop(0.55, 'rgba(56,204,148,0.12)');
+    rg.addColorStop(0.88, 'rgba(48,184,132,0.02)');
+    rg.addColorStop(1.0, 'rgba(48,184,132,0.0)');
+    g.fillStyle = rg; g.fillRect(0, 0, s, s);
+    g.strokeStyle = 'rgba(110,248,194,0.88)'; g.lineWidth = 6;
+    g.setLineDash([28, 16]);
+    g.beginPath(); g.arc(cx, cy, 206, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([]);
+    g.strokeStyle = 'rgba(218,255,238,0.55)'; g.lineWidth = 3;
+    g.beginPath(); g.arc(cx, cy, 164, 0, Math.PI * 2); g.stroke();
+  }, true);
+
+  // Crisp angled relay terminal HUD waveform screen texture
+  function buildTermScreenTex(hacked = false) {
+    return makeCanvasTex(app.graphicsDevice, 256, (g, s) => {
+      g.fillStyle = hacked ? '#0a261c' : '#241608'; g.fillRect(0, 0, s, s);
+      const col = hacked ? '#48e8a8' : '#f5a83e';
+      g.strokeStyle = hacked ? 'rgba(72,232,168,0.22)' : 'rgba(245,168,62,0.22)'; g.lineWidth = 2;
+      for (let i = 32; i < s; i += 32) {
+        g.beginPath(); g.moveTo(i, 0); g.lineTo(i, s); g.stroke();
+        g.beginPath(); g.moveTo(0, i); g.lineTo(s, i); g.stroke();
+      }
+      g.strokeStyle = col; g.lineWidth = 6; g.beginPath();
+      for (let x = 16; x <= s - 16; x += 6) {
+        const y = s * 0.52 + Math.sin(x * (hacked ? 0.04 : 0.085)) * (hacked ? 12 : 42);
+        if (x === 16) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+      g.fillStyle = col; g.fillRect(18, 22, hacked ? 140 : 96, 14);
+      g.fillRect(18, s - 36, s - 36, 8);
+    }, true);
+  }
+  const termTexArmed = buildTermScreenTex(false);
+  const termTexHack  = buildTermScreenTex(true);
+
+  const wallTex = makeCanvasTex(app.graphicsDevice, 256, (g, s) => {
+    g.fillStyle = '#3b434f'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 32) {
+      const v = 54 + ((y * 3) % 10);
+      g.fillStyle = `rgb(${v},${v + 5},${v + 12})`;
+      g.fillRect(0, y, s, 30);
+      g.fillStyle = 'rgba(18,22,28,0.55)';
+      g.fillRect(0, y + 30, s, 2);
+    }
+    for (let i = 0; i < 420; i++) {
+      g.fillStyle = i % 2 ? 'rgba(255,255,255,0.03)' : 'rgba(0,0,0,0.08)';
+      g.fillRect((i * 53) % s, (i * 97) % s, 4, 2);
+    }
+  }, true);
+
+  function addBox(name, x, y, z, sx, sy, sz, mat, castShadow = true) {
+    const e = new pc.Entity(name);
+    e.addComponent('render', { type: 'box', material: mat, castShadows: castShadow, receiveShadows: true });
+    e.setPosition(x, y, z);
+    e.setLocalScale(sx, sy, sz);
+    app.root.addChild(e);
+    return e;
+  }
+  function addCyl(name, x, y, z, sx, sy, sz, mat, castShadow = true) {
+    const e = new pc.Entity(name);
+    e.addComponent('render', { type: 'cylinder', material: mat, castShadows: castShadow, receiveShadows: true });
+    e.setPosition(x, y, z);
+    e.setLocalScale(sx, sy, sz);
+    app.root.addChild(e);
+    return e;
+  }
+
+  // Materials
+  const floorMat = new pc.StandardMaterial();
+  floorMat.diffuseMap = floorAlb; floorMat.diffuseMapTiling = new pc.Vec2(6, 4.5);
+  floorMat.glossMap = floorGloss; floorMat.glossMapTiling = new pc.Vec2(4, 3);
+  floorMat.metalness = 0.14; floorMat.gloss = 0.72; floorMat.useMetalness = true;
+  floorMat.update();
+
+  const wallMat = new pc.StandardMaterial();
+  wallMat.diffuseMap = wallTex; wallMat.diffuseMapTiling = new pc.Vec2(2, 1);
+  wallMat.metalness = 0.08; wallMat.gloss = 0.28; wallMat.useMetalness = true;
+  wallMat.update();
+
+  const brassMat   = makeColorMat([0.84, 0.65, 0.34], 0.90, 0.76);
+  const darkMetal  = makeColorMat([0.14, 0.16, 0.20], 0.80, 0.56);
+  const capMat     = makeColorMat([0.22, 0.25, 0.30], 0.20, 0.35);
+  const laserMat   = makeColorMat([1.0, 0.16, 0.22], 0.0, 0.8, [1.0, 0.16, 0.22], 2.0, 0.86);
+  const termScrMat = new pc.StandardMaterial();
+  termScrMat.diffuseMap = termTexArmed; termScrMat.emissiveMap = termTexArmed; termScrMat.emissive = new pc.Color(1,1,1); termScrMat.emissiveIntensity = 1.45; termScrMat.update();
+  const relicMat   = makeColorMat([0.96, 0.75, 0.24], 0.96, 0.92, [0.95, 0.65, 0.16], 0.55);
+  const exfilMat   = new pc.StandardMaterial();
+  exfilMat.diffuseMap = exfilTex; exfilMat.emissiveMap = exfilTex; exfilMat.opacityMap = exfilTex; exfilMat.opacityMapChannel = 'a';
+  exfilMat.emissive = new pc.Color(1,1,1); exfilMat.emissiveIntensity = 1.1; exfilMat.blendType = pc.BLEND_NORMAL; exfilMat.depthWrite = false; exfilMat.cull = pc.CULLFACE_NONE; exfilMat.update();
+  const playerMat  = makeColorMat([0.30, 0.46, 0.56], 0.28, 0.56, [0.12, 0.28, 0.34], 0.42);
+  const pTrimMat   = makeColorMat([0.46, 0.94, 0.76], 0.15, 0.8, [0.36, 0.94, 0.74], 1.7);
+  const visorPMat  = makeColorMat([0.56, 0.98, 0.86], 0.0, 0.9, [0.46, 0.98, 0.84], 2.2);
+  const guardMat   = makeColorMat([0.44, 0.46, 0.52], 0.62, 0.56);
+  const guardTrim  = makeColorMat([0.84, 0.42, 0.20], 0.35, 0.6, [0.76, 0.32, 0.12], 0.55);
+  const coinMat    = makeColorMat([0.98, 0.76, 0.30], 0.95, 0.86, [1.0, 0.72, 0.25], 1.0);
+  const ringMat    = makeColorMat([0.98, 0.78, 0.36], 0.0, 0.8, [0.98, 0.78, 0.36], 1.4, 0.50);
+  const glassVitMat = makeColorMat([0.76, 0.88, 1.0], 0.0, 0.98, [0.38, 0.58, 0.84], 0.10, 0.14);
+  const marbleMat  = makeColorMat([0.86, 0.83, 0.77], 0.05, 0.48);
+  const sconceMat  = makeColorMat([1.0, 0.76, 0.38], 0.0, 0.8, [1.0, 0.74, 0.34], 1.75);
+
+  // Build Floor & Architecture
+  const floor = addBox('AtriumFloor', 0, -0.15, 0, 26, 0.3, 20, floorMat, false);
+  // Subtle vault stone accent rug beneath relic
+  const vaultRug = makeColorMat([0.16, 0.14, 0.12], 0.12, 0.34);
+  addBox('VaultRunner', 0, 0.012, -5.6, 8.6, 0.02, 5.2, vaultRug, false);
+  // Brass trim inlay around vault doorway
+  addBox('DoorTrim', 0, 0.015, -1.5, 5.6, 0.022, 0.58, brassMat, false);
+
+  LVL.walls.forEach(w => {
+    const drawH = (w.id === 'outer_s') ? 0.52 : (w.id.startsWith('display_') ? 1.15 : w.h);
+    addBox(`Wall_${w.id}`, w.x, drawH / 2, w.z, w.w, drawH, w.d, wallMat, true);
+    addBox(`Cap_${w.id}`, w.x, drawH + 0.04, w.z, w.w + 0.08, 0.08, w.d + 0.08, capMat, true);
+    addBox(`Base_${w.id}`, w.x, 0.08, w.z, w.w + 0.04, 0.16, w.d + 0.04, brassMat, false);
+    // Luxury museum brass-framed glass vitrines + sculpted alabaster obelisk / armillary bronze sphere!
+    if (w.id.startsWith('display_')) {
+      addBox(`VitrineTrim_${w.id}`, w.x, 1.24, w.z, 1.36, 0.06, 1.56, brassMat, true);
+      if (w.id === 'display_nw') {
+        const ob = new pc.Entity(`Art_${w.id}`);
+        ob.addComponent('render', { type: 'cone', material: marbleMat, castShadows: true });
+        ob.setPosition(w.x, 1.76, w.z); ob.setLocalScale(0.46, 0.94, 0.46); app.root.addChild(ob);
+        addBox(`ArtRing_${w.id}`, w.x, 1.32, w.z, 0.56, 0.10, 0.56, brassMat, true);
+      } else {
+        const arm1 = new pc.Entity(`Art1_${w.id}`);
+        arm1.addComponent('render', { type: 'torus', material: brassMat, castShadows: true });
+        arm1.setPosition(w.x, 1.78, w.z); arm1.setLocalScale(0.68, 0.68, 0.68); arm1.setLocalEulerAngles(68, 25, 0); app.root.addChild(arm1);
+        const arm2 = new pc.Entity(`Art2_${w.id}`);
+        arm2.addComponent('render', { type: 'torus', material: marbleMat, castShadows: true });
+        arm2.setPosition(w.x, 1.78, w.z); arm2.setLocalScale(0.48, 0.48, 0.48); arm2.setLocalEulerAngles(18, 95, 45); app.root.addChild(arm2);
+      }
+      addBox(`GlassCase_${w.id}`, w.x, 1.84, w.z, 1.28, 1.16, 1.48, glassVitMat, false);
+      // 4 slim brushed-brass corner mullions instead of a heavy black lid!
+      [[-0.64,-0.74],[0.64,-0.74],[-0.64,0.74],[0.64,0.74]].forEach(([mx, mz], mi) => {
+        addBox(`Mull_${w.id}_${mi}`, w.x + mx, 1.84, w.z + mz, 0.04, 1.20, 0.04, brassMat, false);
+      });
+      addBox(`VitrineTopRailF_${w.id}`, w.x, 2.43, w.z + 0.74, 1.32, 0.04, 0.04, brassMat, false);
+      addBox(`VitrineTopRailB_${w.id}`, w.x, 2.43, w.z - 0.74, 1.32, 0.04, 0.04, brassMat, false);
+      addBox(`VitrineTopRailL_${w.id}`, w.x - 0.64, 2.43, w.z, 0.04, 0.04, 1.50, brassMat, false);
+      addBox(`VitrineTopRailR_${w.id}`, w.x + 0.64, 2.43, w.z, 0.04, 0.04, 1.50, brassMat, false);
+    }
+  });
+  // Architectural warm brass wall sconces framing the vault entrance & north wall
+  [[-3.6, -8.92], [0.0, -8.92], [3.6, -8.92], [-7.6, -1.12], [7.6, -1.12]].forEach(([sx, sz], i) => {
+    addBox(`Sconce_${i}`, sx, 2.15, sz, 0.42, 0.14, 0.12, brassMat, false);
+    addBox(`SconceGlow_${i}`, sx, 2.08, sz, 0.34, 0.06, 0.10, sconceMat, false);
+    addOmni(sx, 1.95, sz + 0.55, [1.0, 0.76, 0.44], 0.95, 5.2);
+  });
+
+  // Extraction Skylight Shaft (Southwest — soft radial reticle plane, zero flat pancake!)
+  const exfilEnt = new pc.Entity('ExfilZone');
+  exfilEnt.addComponent('render', { type: 'plane', material: exfilMat, castShadows: false, receiveShadows: false });
+  exfilEnt.setPosition(LVL.extraction.x, 0.032, LVL.extraction.z);
+  exfilEnt.setLocalScale(LVL.extraction.radius * 2.25, 1, LVL.extraction.radius * 2.25);
+  app.root.addChild(exfilEnt);
+  const exfilBeam = addCyl('ExfilBeam', LVL.extraction.x, 2.4, LVL.extraction.z, 2.4, 4.8, 2.4, makeColorMat([0.22, 0.86, 0.60], 0, 0.5, [0.22, 0.86, 0.60], 0.6, 0.045), false);
+
+  // Relay Terminal (East — crisp angled console monitor + subtle floor ring, ZERO green wall blowout!)
+  addBox('TermBase', LVL.terminal.x, 0.48, LVL.terminal.z, 0.62, 0.96, 0.52, darkMetal, true);
+  addBox('TermTrim', LVL.terminal.x, 0.97, LVL.terminal.z, 0.68, 0.05, 0.58, brassMat, true);
+  const termFrame = addBox('TermFrame', LVL.terminal.x - 0.14, 1.22, LVL.terminal.z, 0.72, 0.50, 0.09, darkMetal, true);
+  termFrame.setLocalEulerAngles(-22, -45, 0);
+  const termScreen = new pc.Entity('TermScreen');
+  termScreen.addComponent('render', { type: 'plane', material: termScrMat, castShadows: false });
+  termFrame.addChild(termScreen);
+  termScreen.setLocalPosition(0, 0, 0.052);
+  termScreen.setLocalEulerAngles(90, 0, 0);
+  termScreen.setLocalScale(0.62, 1, 0.40);
+  const termRingMat = makeColorMat([0.96, 0.68, 0.24], 0, 0.8, [0.96, 0.68, 0.24], 0.95, 0.16);
+  const termRing = addCyl('TermRing', LVL.terminal.x, 0.02, LVL.terminal.z, 2.0, 0.015, 2.0, termRingMat, false);
+
+  // Laser Gate (North Vault Entrance)
+  addBox('LaserPostL', LVL.laserGate.x - LVL.laserGate.width / 2, 1.05, LVL.laserGate.z, 0.26, 2.1, 0.36, darkMetal, true);
+  addBox('LaserPostR', LVL.laserGate.x + LVL.laserGate.width / 2, 1.05, LVL.laserGate.z, 0.26, 2.1, 0.36, darkMetal, true);
+  const laserBeams = [0.45, 0.95, 1.45].map((ly, i) =>
+    addBox(`LaserBeam_${i}`, LVL.laserGate.x, ly, LVL.laserGate.z, LVL.laserGate.width - 0.12, 0.055, 0.055, laserMat, false)
+  );
+
+  // Vault Relic Plinth + Sculpted Gyroscopic Cipher Artifact (interlocking brushed-gold rings + core!)
+  addBox('RelicPlinthBase', LVL.relic.x, 0.22, LVL.relic.z, 1.6, 0.44, 1.6, capMat, true);
+  addBox('RelicPlinthMid', LVL.relic.x, 0.66, LVL.relic.z, 0.96, 0.46, 0.96, darkMetal, true);
+  addBox('RelicPlinthCollar', LVL.relic.x, 0.92, LVL.relic.z, 1.06, 0.06, 1.06, brassMat, true);
+  const relicEnt = new pc.Entity('CipherRelic');
+  relicEnt.setPosition(LVL.relic.x, 1.56, LVL.relic.z);
+  app.root.addChild(relicEnt);
+  const relicCore = new pc.Entity('RelicCore');
+  relicCore.addComponent('render', { type: 'cone', material: relicMat, castShadows: true });
+  relicCore.setLocalScale(0.32, 0.50, 0.32); relicCore.setLocalPosition(0, 0.10, 0); relicEnt.addChild(relicCore);
+  const relicCoreB = new pc.Entity('RelicCoreB');
+  relicCoreB.addComponent('render', { type: 'cone', material: relicMat, castShadows: true });
+  relicCoreB.setLocalScale(0.32, 0.40, 0.32); relicCoreB.setLocalPosition(0, -0.18, 0); relicCoreB.setLocalEulerAngles(180, 0, 0); relicEnt.addChild(relicCoreB);
+  const relicGyro1 = new pc.Entity('RelicGyro1');
+  relicGyro1.addComponent('render', { type: 'torus', material: brassMat, castShadows: true });
+  relicGyro1.setLocalScale(0.84, 0.84, 0.84); relicGyro1.setLocalEulerAngles(55, 18, 0); relicEnt.addChild(relicGyro1);
+  const relicGyro2 = new pc.Entity('RelicGyro2');
+  relicGyro2.addComponent('render', { type: 'torus', material: brassMat, castShadows: true });
+  relicGyro2.setLocalScale(0.62, 0.62, 0.62); relicGyro2.setLocalEulerAngles(118, 65, 20); relicEnt.addChild(relicGyro2);
+  const relicHalo = addCyl('RelicHalo', LVL.relic.x, 0.025, LVL.relic.z, 2.3, 0.015, 2.3, makeColorMat([0.96, 0.78, 0.32], 0, 0.8, [0.96, 0.78, 0.32], 0.9, 0.18), false);
+
+  // Lights (Moonlight directional key with crisp shadow map + warm accent pools!)
+  const sun = new pc.Entity('MoonKey');
+  sun.addComponent('light', {
+    type: 'directional',
+    color: new pc.Color(0.76, 0.86, 1.0),
+    intensity: 1.55,
+    castShadows: true,
+    shadowResolution: 2048,
+    shadowDistance: 36,
+    shadowBias: 0.04,
+    normalOffsetBias: 0.04,
+    shadowType: pc.SHADOW_PCF3,
+  });
+  sun.setEulerAngles(48, 32, 0);
+  app.root.addChild(sun);
+
+  const rim = new pc.Entity('WarmRim');
+  rim.addComponent('light', { type: 'directional', color: new pc.Color(1.0, 0.78, 0.56), intensity: 0.48, castShadows: false });
+  rim.setEulerAngles(28, -145, 0);
+  app.root.addChild(rim);
+
+  function addOmni(x, y, z, col, intensity, range) {
+    const l = new pc.Entity();
+    l.addComponent('light', { type: 'omni', color: new pc.Color(col[0], col[1], col[2]), intensity, range, castShadows: false });
+    l.setPosition(x, y, z);
+    app.root.addChild(l);
+    return l;
+  }
+  const termLight  = addOmni(LVL.terminal.x - 0.3, 1.85, LVL.terminal.z, [1.0, 0.68, 0.26], 0.85, 3.8);
+  const relicLight = addOmni(LVL.relic.x, 2.7, LVL.relic.z, [1.0, 0.78, 0.36], 2.1, 7.5);
+  const exfilLight = addOmni(LVL.extraction.x, 2.1, LVL.extraction.z, [0.28, 0.90, 0.64], 0.95, 4.2);
+  const laserLight = addOmni(LVL.laserGate.x, 1.5, LVL.laserGate.z, [1.0, 0.20, 0.24], 1.8, 5.2);
+
+  // Camera (Elevated balanced framing — leaves crisp clean bottom band for title/end lockups!)
+  const camera = new pc.Entity('Camera');
+  camera.addComponent('camera', {
+    clearColor: new pc.Color(0.042, 0.054, 0.080),
+    fov: 40,
+    farClip: 120,
+  });
+  camera.setPosition(0.0, 18.0, 18.8);
+  camera.lookAt(0, 0.4, 0.8);
+  app.root.addChild(camera);
+
+  // ---------- PLAYER (High-visibility cyan-slate coat + emerald locator ring!) ----------
+  const playerRoot = new pc.Entity('Player');
+  app.root.addChild(playerRoot);
+  const pFootRing = new pc.Entity('PFootRing');
+  pFootRing.addComponent('render', { type: 'plane', material: exfilMat, castShadows: false, receiveShadows: false });
+  pFootRing.setLocalScale(1.45, 1, 1.45);
+  pFootRing.setLocalPosition(0, 0.06, 0);
+  playerRoot.addChild(pFootRing);
+  const pBody = new pc.Entity('PBody');
+  pBody.addComponent('render', { type: 'capsule', material: playerMat, castShadows: true });
+  pBody.setLocalScale(0.76, 0.72, 0.76);
+  pBody.setLocalPosition(0, 0.76, 0);
+  playerRoot.addChild(pBody);
+  const pCollar = new pc.Entity('PCollar');
+  pCollar.addComponent('render', { type: 'cylinder', material: pTrimMat, castShadows: true });
+  pCollar.setLocalScale(0.72, 0.11, 0.72);
+  pCollar.setLocalPosition(0, 1.12, 0);
+  playerRoot.addChild(pCollar);
+  const pHead = new pc.Entity('PHead');
+  pHead.addComponent('render', { type: 'sphere', material: makeColorMat([0.78, 0.88, 0.94], 0.35, 0.65), castShadows: true });
+  pHead.setLocalScale(0.46, 0.46, 0.46);
+  pHead.setLocalPosition(0, 1.42, 0);
+  playerRoot.addChild(pHead);
+  const pVisor = new pc.Entity('PVisor');
+  pVisor.addComponent('render', { type: 'box', material: visorPMat, castShadows: false });
+  pVisor.setLocalScale(0.32, 0.11, 0.16);
+  pVisor.setLocalPosition(0, 1.43, 0.19);
+  playerRoot.addChild(pVisor);
+  const pRelicCarry = new pc.Entity('CarriedRelic');
+  pRelicCarry.addComponent('render', { type: 'cone', material: relicMat, castShadows: false });
+  pRelicCarry.setLocalScale(0.28, 0.42, 0.28);
+  pRelicCarry.setLocalPosition(0, 2.08, 0);
+  pRelicCarry.enabled = false;
+  playerRoot.addChild(pRelicCarry);
+
+  // ---------- DYNAMIC RAYCAST-OCCLUDED VISION CONES ----------
+  const RAYS = 28;
+  function makeConeEntity(color) {
+    const mat = new pc.StandardMaterial();
+    mat.diffuse = new pc.Color(color[0], color[1], color[2]);
+    mat.emissive = new pc.Color(color[0], color[1], color[2]);
+    mat.emissiveIntensity = 1.15;
+    mat.opacity = 0.28;
+    mat.blendType = pc.BLEND_NORMAL;
+    mat.depthWrite = false;
+    mat.cull = pc.CULLFACE_NONE;
+    mat.update();
+    const mesh = new pc.Mesh(app.graphicsDevice);
+    const ent = new pc.Entity('VisionCone');
+    ent.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, mat)], castShadows: false, receiveShadows: false });
+    app.root.addChild(ent);
+    return { ent, mesh, mat };
+  }
+
+  function updateConeMesh(cone, ox, oz, heading, halfAngleRad, range, stateName) {
+    const pos = new Float32Array((RAYS + 2) * 3);
+    const nrm = new Float32Array((RAYS + 2) * 3);
+    const idx = [];
+    pos[0] = ox; pos[1] = 0.055; pos[2] = oz;
+    nrm[0] = 0; nrm[1] = 1; nrm[2] = 0;
+    for (let i = 0; i <= RAYS; i++) {
+      const f = i / RAYS;
+      const ang = heading - halfAngleRad + f * halfAngleRad * 2;
+      const dist = castWallRay(ox, oz, ang, range);
+      pos[(i + 1) * 3 + 0] = ox + Math.sin(ang) * dist;
+      pos[(i + 1) * 3 + 1] = 0.055;
+      pos[(i + 1) * 3 + 2] = oz + Math.cos(ang) * dist;
+      nrm[(i + 1) * 3 + 1] = 1;
+      if (i > 0) idx.push(0, i + 1, i);
+    }
+    cone.mesh.setPositions(pos);
+    cone.mesh.setNormals(nrm);
+    cone.mesh.setIndices(idx);
+    cone.mesh.update(pc.PRIMITIVE_TRIANGLES);
+
+    let c = [0.95, 0.72, 0.30];
+    let op = 0.24;
+    if (stateName === 'SUSPICIOUS') { c = [1.0, 0.52, 0.14]; op = 0.34; }
+    else if (stateName === 'ALERT') { c = [1.0, 0.18, 0.22]; op = 0.42; }
+    cone.mat.diffuse.set(c[0], c[1], c[2]);
+    cone.mat.emissive.set(c[0], c[1], c[2]);
+    cone.mat.opacity = op;
+    cone.mat.update();
+  }
+
+  // ---------- GUARDS ----------
+  const guards = LVL.guards.map((gcfg) => {
+    const root = new pc.Entity(gcfg.id);
+    app.root.addChild(root);
+    const body = new pc.Entity();
+    body.addComponent('render', { type: 'box', material: guardMat, castShadows: true });
+    body.setLocalScale(0.72, 1.08, 0.48);
+    body.setLocalPosition(0, 0.88, 0);
+    root.addChild(body);
+    const sh = new pc.Entity();
+    sh.addComponent('render', { type: 'box', material: guardTrim, castShadows: true });
+    sh.setLocalScale(0.92, 0.16, 0.52);
+    sh.setLocalPosition(0, 1.34, 0);
+    root.addChild(sh);
+    const head = new pc.Entity();
+    head.addComponent('render', { type: 'sphere', material: makeColorMat([0.72, 0.75, 0.80], 0.70, 0.65), castShadows: true });
+    head.setLocalScale(0.42, 0.40, 0.42);
+    head.setLocalPosition(0, 1.66, 0);
+    root.addChild(head);
+    const visorMat = makeColorMat([0.98, 0.68, 0.22], 0, 0.9, [0.98, 0.68, 0.22], 2.4);
+    const visor = new pc.Entity();
+    visor.addComponent('render', { type: 'box', material: visorMat, castShadows: false });
+    visor.setLocalScale(0.34, 0.11, 0.12);
+    visor.setLocalPosition(0, 1.66, 0.19);
+    root.addChild(visor);
+    const legL = new pc.Entity(), legR = new pc.Entity();
+    legL.addComponent('render', { type: 'box', material: darkMetal, castShadows: true });
+    legR.addComponent('render', { type: 'box', material: darkMetal, castShadows: true });
+    legL.setLocalScale(0.22, 0.48, 0.24); legR.setLocalScale(0.22, 0.48, 0.24);
+    legL.setLocalPosition(-0.18, 0.24, 0); legR.setLocalPosition(0.18, 0.24, 0);
+    root.addChild(legL); root.addChild(legR);
+    const cone = makeConeEntity([0.95, 0.72, 0.30]);
+    return { cfg: gcfg, root, visorMat, legL, legR, cone, x: 0, z: 0, heading: 0, wpIdx: 1, state: 'PATROL', investigate: null, waitTimer: 0, phase: 0 };
+  });
+
+  // Active coins & sound ripples
+  let fxList = [];
+  function clearFx() { fxList.forEach(f => { f.ent.destroy(); if (f.ring) f.ring.destroy(); }); fxList = []; }
+
+  // ---------- GAME STATE ----------
+  const game = {
+    mode: 'title', // title | playing | won | caught
+    elapsed: 0,
+    alert: 0, // 0..100
+    terminalHacked: false,
+    relicTaken: false,
+    coinsLeft: LVL.playerSpawn.coins,
+    px: LVL.playerSpawn.x,
+    pz: LVL.playerSpawn.z,
+    pyaw: 0,
+    sneaking: false,
+    peakAlert: 0,
+    timesSpotted: 0,
+    coinsThrown: 0,
+  };
+
+  function resetGame(startMode = 'title') {
+    clearFx();
+    game.mode = startMode;
+    game.elapsed = 0;
+    game.alert = 0;
+    game.peakAlert = 0;
+    game.terminalHacked = false;
+    game.relicTaken = false;
+    game.coinsLeft = LVL.playerSpawn.coins;
+    game.px = LVL.playerSpawn.x;
+    game.pz = LVL.playerSpawn.z;
+    game.pyaw = Math.PI * 0.5;
+    game.sneaking = false;
+    game.timesSpotted = 0;
+    game.coinsThrown = 0;
+
+    pRelicCarry.enabled = false;
+    relicEnt.enabled = true;
+    relicHalo.enabled = true;
+    relicLight.enabled = true;
+    laserBeams.forEach(b => b.enabled = true);
+    laserLight.enabled = true;
+    termScrMat.diffuseMap = termTexArmed;
+    termScrMat.emissiveMap = termTexArmed;
+    termScrMat.update();
+    termRingMat.diffuse.set(0.96, 0.68, 0.24);
+    termRingMat.emissive.set(0.96, 0.68, 0.24);
+    termRingMat.update();
+    termLight.light.color = new pc.Color(1.0, 0.68, 0.26);
+
+    guards.forEach((g, idx) => {
+      const w0 = g.cfg.waypoints[0], w1 = g.cfg.waypoints[1];
+      g.x = w0.x; g.z = w0.z;
+      g.heading = Math.atan2(w1.x - w0.x, w1.z - w0.z);
+      g.wpIdx = 1; g.state = 'PATROL'; g.investigate = null; g.waitTimer = 0; g.phase = idx * 1.3;
+      g.visorMat.emissive.set(0.96, 0.72, 0.28); g.visorMat.update();
+    });
+    updateOverlay();
+    syncEntities(0.016);
+    updateHUD();
+  }
+
+  function updateOverlay() {
+    document.body.classList.toggle('mode-title', game.mode === 'title');
+    document.body.classList.toggle('mode-end', game.mode === 'won' || game.mode === 'caught');
+    const ov = document.getElementById('overlay');
+    const kick = document.getElementById('ov-kicker');
+    const h1 = document.getElementById('ov-title');
+    const sub = document.getElementById('ov-sub');
+    const btn = document.getElementById('btn-start');
+    if (game.mode === 'playing') { ov.classList.add('hidden'); return; }
+    ov.classList.remove('hidden');
+    if (game.mode === 'title') {
+      kick.textContent = 'Midnight Museum Atrium · 3 Sentinels';
+      kick.style.color = '#e0b366';
+      h1.textContent = 'NOIR VAULT';
+      sub.textContent = 'Slip behind concrete pillars to break raycasted sightlines, lure sentinels with brass decoy coins, hack the east relay terminal to drop the laser gate, steal the cipher relic, and extract through the skylight.';
+      btn.textContent = 'Enter Vault';
+    } else if (game.mode === 'won') {
+      kick.textContent = `Heist Complete · ${formatTime(game.elapsed)}`;
+      kick.style.color = '#48d89e';
+      h1.textContent = 'ESCAPED';
+      sub.textContent = `${game.timesSpotted === 0 ? 'Ghost extraction' : 'Extraction complete'} with the Gold Cipher Relic. Decoys used: ${game.coinsThrown} · Peak alert: ${Math.round(game.peakAlert)}% · Full alerts: ${game.timesSpotted}. Press R to replay.`;
+      btn.textContent = 'Play Again';
+    } else {
+      kick.textContent = `Security Lockdown · ${formatTime(game.elapsed)}`;
+      kick.style.color = '#ff5560';
+      h1.textContent = 'CAPTURED';
+      sub.textContent = 'A vault sentinel intercepted your position. Use concrete pillars to break line of sight and toss brass coins (Q) to pull patrols off narrow doors.';
+      btn.textContent = 'Retry Heist';
+    }
+  }
+
+  function formatTime(s) {
+    const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+    return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  }
+
+  function throwCoin() {
+    if (game.mode !== 'playing' || game.coinsLeft <= 0) return;
+    game.coinsLeft--;
+    game.coinsThrown++;
+    sfxCoin();
+    const dist = 5.2;
+    let tx = game.px + Math.sin(game.pyaw) * dist;
+    let tz = game.pz + Math.cos(game.pyaw) * dist;
+    // Clamp inside walls along ray
+    const hit = castWallRay(game.px, game.pz, game.pyaw, dist);
+    const actual = Math.max(0.8, hit - 0.5);
+    tx = game.px + Math.sin(game.pyaw) * actual;
+    tz = game.pz + Math.cos(game.pyaw) * actual;
+
+    const coinEnt = addCyl('DecoyCoin', game.px, 1.0, game.pz, 0.24, 0.05, 0.24, coinMat, false);
+    const ringEnt = addCyl('NoiseRing', tx, 0.04, tz, 0.5, 0.02, 0.5, ringMat, false);
+    ringEnt.enabled = false;
+    fxList.push({ type: 'coin', ent: coinEnt, ring: ringEnt, sx: game.px, sz: game.pz, tx, tz, t: 0, landed: false });
+  }
+
+  function tryInteract() {
+    if (game.mode !== 'playing') return;
+    if (!game.terminalHacked && Math.hypot(game.px - LVL.terminal.x, game.pz - LVL.terminal.z) <= LVL.terminal.interactRadius) {
+      game.terminalHacked = true;
+      sfxHack();
+      laserBeams.forEach(b => b.enabled = false);
+      laserLight.enabled = false;
+      termScrMat.diffuseMap = termTexHack;
+      termScrMat.emissiveMap = termTexHack;
+      termScrMat.update();
+      termRingMat.diffuse.set(0.24, 0.90, 0.62);
+      termRingMat.emissive.set(0.24, 0.90, 0.62);
+      termRingMat.update();
+      termLight.light.color = new pc.Color(0.24, 0.90, 0.62);
+      return true;
+    }
+    if (!game.relicTaken && Math.hypot(game.px - LVL.relic.x, game.pz - LVL.relic.z) <= LVL.relic.interactRadius) {
+      game.relicTaken = true;
+      sfxRelic();
+      relicEnt.enabled = false;
+      relicHalo.enabled = false;
+      relicLight.enabled = false;
+      pRelicCarry.enabled = true;
+      return true;
+    }
+    if (game.relicTaken && Math.hypot(game.px - LVL.extraction.x, game.pz - LVL.extraction.z) <= LVL.extraction.radius + 0.4) {
+      game.mode = 'won';
+      sfxEscape();
+      updateOverlay();
+      return true;
+    }
+    return false;
+  }
+
+  function onCoinLand(tx, tz) {
+    // Alert nearest guard within acoustic radius 9.0m!
+    let best = null, bestD = 9.0;
+    for (const g of guards) {
+      if (g.state === 'ALERT') continue;
+      const d = Math.hypot(g.x - tx, g.z - tz);
+      if (d < bestD) { bestD = d; best = g; }
+    }
+    if (best) {
+      best.state = 'SUSPICIOUS';
+      best.investigate = { x: tx, z: tz };
+      best.waitTimer = 3.2;
+      best.visorMat.emissive.set(1.0, 0.52, 0.14); best.visorMat.update();
+    }
+  }
+
+  function simStep(dt) {
+    if (game.mode === 'title') {
+      // Gentle living patrol preview on title screen
+      guards.forEach(g => updateGuard(g, dt, false));
+      relicEnt.rotate(0, 48 * dt, 0);
+      syncEntities(dt);
+      return;
+    }
+    if (game.mode !== 'playing') return;
+
+    game.elapsed += dt;
+    relicEnt.rotate(0, 62 * dt, 0);
+    pRelicCarry.rotate(0, 90 * dt, 0);
+
+    // Player input
+    const kb = app.keyboard;
+    let mx = 0, mz = 0;
+    if (kb.isPressed(pc.KEY_A) || kb.isPressed(pc.KEY_LEFT))  mx -= 1;
+    if (kb.isPressed(pc.KEY_D) || kb.isPressed(pc.KEY_RIGHT)) mx += 1;
+    if (kb.isPressed(pc.KEY_W) || kb.isPressed(pc.KEY_UP))    mz -= 1;
+    if (kb.isPressed(pc.KEY_S) || kb.isPressed(pc.KEY_DOWN))  mz += 1;
+    game.sneaking = kb.isPressed(pc.KEY_SHIFT);
+
+    if (mx !== 0 || mz !== 0) {
+      const len = Math.hypot(mx, mz);
+      const speed = game.sneaking ? 3.2 : 5.3;
+      game.px += (mx / len) * speed * dt;
+      game.pz += (mz / len) * speed * dt;
+      game.pyaw = Math.atan2(mx, mz);
+    }
+
+    // Collisions against solid concrete walls + active laser gate!
+    for (let i = 0; i < obstacles.length; i++) {
+      [game.px, game.pz] = resolveCircleAABB(game.px, game.pz, 0.44, obstacles[i]);
+    }
+    if (!game.terminalHacked) {
+      const [nx, nz, hitLaser] = resolveCircleAABB(game.px, game.pz, 0.44, laserAABB);
+      if (hitLaser) {
+        game.px = nx; game.pz = nz;
+        game.alert = Math.min(100, game.alert + 38 * dt);
+      }
+    }
+
+    // Auto-extract once carrying relic into emerald skylight
+    if (game.relicTaken && Math.hypot(game.px - LVL.extraction.x, game.pz - LVL.extraction.z) <= LVL.extraction.radius) {
+      game.mode = 'won'; game.peakAlert = Math.max(game.peakAlert, game.alert); sfxEscape(); updateOverlay(); updateHUD(); return;
+    }
+
+    // Update decoy coins & acoustic wave rings
+    for (let i = fxList.length - 1; i >= 0; i--) {
+      const fx = fxList[i];
+      fx.t += dt;
+      if (fx.type === 'coin') {
+        if (!fx.landed) {
+          const u = Math.min(1, fx.t / 0.36);
+          const x = fx.sx + (fx.tx - fx.sx) * u;
+          const z = fx.sz + (fx.tz - fx.sz) * u;
+          const y = 0.08 + Math.sin(u * Math.PI) * 1.45;
+          fx.ent.setPosition(x, y, z);
+          if (u >= 1) {
+            fx.landed = true; fx.ring.enabled = true; fx.rt = 0;
+            onCoinLand(fx.tx, fx.tz);
+          }
+        } else {
+          fx.rt += dt;
+          const s = 0.6 + fx.rt * 7.8;
+          fx.ring.setLocalScale(s, 0.02, s);
+          if (fx.rt > 1.35) {
+            fx.ent.destroy(); fx.ring.destroy();
+            fxList.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    // Update guards & stealth vision detection
+    let anySpotted = false;
+    guards.forEach(g => {
+      const seen = updateGuard(g, dt, true);
+      if (seen) anySpotted = true;
+      const distP = Math.hypot(g.x - game.px, g.z - game.pz);
+      if (g.state === 'ALERT' && distP < 0.88) {
+        game.mode = 'caught'; sfxCaught(); updateOverlay();
+      }
+    });
+
+    if (anySpotted) {
+      const rate = game.sneaking ? 65 : 95;
+      if (game.alert < 10) sfxAlert();
+      game.alert = Math.min(100, game.alert + rate * dt);
+      game.peakAlert = Math.max(game.peakAlert, game.alert);
+      if (game.alert >= 100) {
+        guards.forEach(g => {
+          if (Math.hypot(g.x - game.px, g.z - game.pz) < g.cfg.viewRange + 2.5) {
+            if (g.state !== 'ALERT') game.timesSpotted++;
+            g.state = 'ALERT';
+            g.visorMat.emissive.set(1.0, 0.18, 0.22); g.visorMat.update();
+          }
+        });
+      }
+    } else {
+      game.alert = Math.max(0, game.alert - 24 * dt);
+    }
+
+    syncEntities(dt);
+    updateHUD();
+  }
+
+  function updateGuard(g, dt, detectPlayer) {
+    let seen = false;
+    if (detectPlayer) {
+      const dx = game.px - g.x, dz = game.pz - g.z;
+      const d = Math.hypot(dx, dz);
+      const effRange = game.sneaking ? g.cfg.viewRange * 0.86 : g.cfg.viewRange;
+      if (d <= effRange) {
+        const angToP = Math.atan2(dx, dz);
+        let diff = angToP - g.heading;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        if (Math.abs(diff) <= g.cfg.viewHalfAngleDeg * Math.PI / 180) {
+          if (hasLineOfSight(g.x, g.z, game.px, game.pz)) seen = true;
+        }
+      }
+      if (seen) {
+        g.investigate = { x: game.px, z: game.pz };
+        g.waitTimer = 2.6;
+        if (game.alert >= 90 && g.state !== 'ALERT') {
+          g.state = 'ALERT'; game.timesSpotted++;
+          g.visorMat.emissive.set(1.0, 0.18, 0.22); g.visorMat.update();
+        } else if (g.state === 'PATROL') {
+          g.state = 'SUSPICIOUS';
+          g.visorMat.emissive.set(1.0, 0.52, 0.14); g.visorMat.update();
+        }
+      }
+    }
+
+    let tx, tz, spd = g.cfg.speed;
+    if (g.state === 'ALERT' && g.investigate) {
+      tx = g.investigate.x; tz = g.investigate.z; spd = g.cfg.chaseSpeed;
+      if (!seen && Math.hypot(tx - g.x, tz - g.z) < 0.6) {
+        g.waitTimer -= dt;
+        if (g.waitTimer <= 0) {
+          g.state = 'PATROL'; g.investigate = null;
+          g.visorMat.emissive.set(0.96, 0.72, 0.28); g.visorMat.update();
+        }
+      }
+    } else if (g.state === 'SUSPICIOUS' && g.investigate) {
+      tx = g.investigate.x; tz = g.investigate.z; spd = g.cfg.speed * 1.15;
+      if (Math.hypot(tx - g.x, tz - g.z) < 0.65) {
+        g.heading += Math.sin(game.elapsed * 2.5) * 1.6 * dt;
+        g.waitTimer -= dt;
+        if (g.waitTimer <= 0) {
+          g.state = 'PATROL'; g.investigate = null;
+          g.visorMat.emissive.set(0.96, 0.72, 0.28); g.visorMat.update();
+        }
+        return seen;
+      }
+    } else {
+      const wp = g.cfg.waypoints[g.wpIdx];
+      tx = wp.x; tz = wp.z;
+      if (Math.hypot(tx - g.x, tz - g.z) < 0.28) {
+        g.wpIdx = (g.wpIdx + 1) % g.cfg.waypoints.length;
+      }
+    }
+
+    const dx = tx - g.x, dz = tz - g.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 0.05) {
+      g.x += (dx / dist) * Math.min(dist, spd * dt);
+      g.z += (dz / dist) * Math.min(dist, spd * dt);
+      for (let i = 0; i < obstacles.length; i++) {
+        [g.x, g.z] = resolveCircleAABB(g.x, g.z, 0.42, obstacles[i]);
+      }
+      const targetYaw = Math.atan2(dx, dz);
+      let dYaw = targetYaw - g.heading;
+      while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+      while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+      g.heading += dYaw * Math.min(1, dt * 8.0);
+      g.phase += spd * dt * 4.5;
+    }
+    return seen;
+  }
+
+  function syncEntities(dt) {
+    playerRoot.setPosition(game.px, 0, game.pz);
+    playerRoot.setEulerAngles(0, game.pyaw * 180 / Math.PI, 0);
+    const crouchY = game.sneaking ? 0.80 : 1.0;
+    playerRoot.setLocalScale(1, crouchY, 1);
+
+    // Subtle floating motion on relic & pulsing extraction beacon
+    const t = performance.now() * 0.001;
+    relicEnt.setPosition(LVL.relic.x, 1.48 + Math.sin(t * 2.6) * 0.08, LVL.relic.z);
+    exfilBeam.enabled = game.relicTaken;
+
+    guards.forEach(g => {
+      g.root.setPosition(g.x, 0, g.z);
+      g.root.setEulerAngles(0, g.heading * 180 / Math.PI, 0);
+      const sw = Math.sin(g.phase) * 0.14;
+      g.legL.setLocalPosition(-0.18, 0.24, sw);
+      g.legR.setLocalPosition(0.18, 0.24, -sw);
+      updateConeMesh(g.cone, g.x, g.z, g.heading, g.cfg.viewHalfAngleDeg * Math.PI / 180, g.cfg.viewRange, g.state);
+    });
+
+    // Balanced elevated framing leaving clean bottom dark strip for title/end lockups!
+    if (game.mode === 'title' || game.mode === 'won' || game.mode === 'caught') {
+      camera.setPosition(0.0, 17.6, 20.6);
+      camera.lookAt(0.0, 0.2, 2.2);
+      return;
+    }
+    const camTargetX = game.px * 0.16;
+    const camTargetZ = 18.8 + game.pz * 0.14;
+    const cp = camera.getPosition();
+    camera.setPosition(cp.x + (camTargetX - cp.x) * Math.min(1, dt * 3.5), 17.8, cp.z + (camTargetZ - cp.z) * Math.min(1, dt * 3.5));
+    camera.lookAt(game.px * 0.14, 0.3, 0.8 + game.pz * 0.12);
+  }
+
+  function updateHUD() {
+    const obj = document.getElementById('hud-obj');
+    const txt = document.getElementById('obj-text');
+    obj.classList.remove('done', 'danger');
+    if (game.mode === 'won') { obj.classList.add('done'); txt.textContent = 'Extraction Complete'; }
+    else if (game.mode === 'caught') { obj.classList.add('danger'); txt.textContent = 'Intercepted · Press R'; }
+    else if (game.alert >= 75) { obj.classList.add('danger'); txt.textContent = 'Evade Security Pursuit'; }
+    else if (!game.terminalHacked) { txt.textContent = 'Hack East Relay Terminal [E]'; }
+    else if (!game.relicTaken) { txt.textContent = 'Steal Vault Cipher Relic [E]'; }
+    else { obj.classList.add('done'); txt.textContent = 'Extract at SW Skylight'; }
+
+    const al = document.getElementById('st-alert');
+    al.textContent = `${Math.round(game.alert)}%`;
+    al.className = 'stat-v' + (game.alert >= 55 ? ' alert' : '');
+
+    const ls = document.getElementById('st-laser');
+    ls.textContent = game.terminalHacked ? 'OFFLINE' : 'ARMED';
+    ls.className = 'stat-v ' + (game.terminalHacked ? 'ok' : 'alert');
+
+    const rl = document.getElementById('st-relic');
+    rl.textContent = game.relicTaken ? 'CARRIED' : 'VAULT';
+    rl.className = 'stat-v ' + (game.relicTaken ? 'gold' : '');
+
+    document.getElementById('st-coins').textContent = String(game.coinsLeft);
+    document.getElementById('st-time').textContent = formatTime(game.elapsed);
+
+    const pill = document.getElementById('prompt-pill');
+    if (game.mode === 'playing' && !game.terminalHacked && Math.hypot(game.px - LVL.terminal.x, game.pz - LVL.terminal.z) <= LVL.terminal.interactRadius) {
+      pill.textContent = '[E] Hack Relay Terminal'; pill.classList.add('show');
+    } else if (game.mode === 'playing' && !game.relicTaken && Math.hypot(game.px - LVL.relic.x, game.pz - LVL.relic.z) <= LVL.relic.interactRadius) {
+      pill.textContent = '[E] Steal Cipher Relic'; pill.classList.add('show');
+    } else {
+      pill.classList.remove('show');
+    }
+  }
+
+  // Input Bindings
+  window.addEventListener('keydown', e => {
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) e.preventDefault();
+    ensureAudio();
+    if (e.code === 'KeyR') resetGame('playing');
+    if ((e.code === 'Enter' || e.code === 'Space') && game.mode !== 'playing') { resetGame('playing'); return; }
+    if (e.code === 'KeyQ' || (e.code === 'Space' && game.mode === 'playing')) throwCoin();
+    if (e.code === 'KeyE') tryInteract();
+  });
+  document.getElementById('btn-start').addEventListener('click', () => { ensureAudio(); resetGame('playing'); });
+
+  // Deterministic QA / Agent Playtest Hooks
+  window.__NOIR__ = {
+    getState: () => ({
+      ...game,
+      guards: guards.map(g => ({ id: g.cfg.id, x: +g.x.toFixed(2), z: +g.z.toFixed(2), state: g.state, heading: +g.heading.toFixed(2) })),
+    }),
+    start: () => resetGame('playing'),
+    restart: () => resetGame('playing'),
+    setPlayer: (x, z, yaw = 0) => { game.px = x; game.pz = z; game.pyaw = yaw; syncEntities(0.016); updateHUD(); },
+    hasLOS: (ax, az, bx, bz) => hasLineOfSight(ax, az, bx, bz),
+    interact: () => tryInteract(),
+    throwCoin: () => throwCoin(),
+    step: (sec) => { const n = Math.ceil(sec / 0.016); for (let i = 0; i < n; i++) simStep(0.016); },
+    setGuard: (idx, x, z, heading = 0, state = 'PATROL') => {
+      const g = guards[idx]; if (!g) return;
+      g.x = x; g.z = z; g.heading = heading; g.state = state; g.investigate = null;
+      const col = state === 'ALERT' ? [1,0.18,0.22] : state === 'SUSPICIOUS' ? [1,0.52,0.14] : [0.96,0.72,0.28];
+      g.visorMat.emissive.set(...col); g.visorMat.update();
+      syncEntities(0.016);
+    },
+    setCameraView: (px, py, pz, lx, ly, lz) => { camera.setPosition(px, py, pz); camera.lookAt(lx, ly, lz); app.render(); },
+  };
+
+  resetGame('title');
+  app.on('update', (dt) => simStep(Math.min(0.05, dt)));
+  app.start();
+})();
+</script>
+</body>
+</html>
