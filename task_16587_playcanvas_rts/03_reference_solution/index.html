@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>IRON BASTION — PlayCanvas 3D Tactical RTS</title>
+<style>
+  :root {
+    --blue: #2f96ff;
+    --red: #e0483a;
+    --emp: #24d9b5;
+    --brass: #d4a64a;
+    --ink: #f4f1ea;
+    --muted: rgba(232, 228, 218, 0.72);
+    --panel: rgba(18, 24, 30, 0.88);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #a3b9c8; color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Inter", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; user-select: none;
+  }
+  #application-canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
+
+  body.mode-title .hud-tl, body.mode-title .hud-obj, body.mode-title .hud-tr,
+  body.mode-title .squad-bar, body.mode-title .hud-bottom { opacity: 0; pointer-events: none; transition: none; }
+  body.mode-end .hud-bottom, body.mode-end .squad-bar, body.mode-end .hud-obj { opacity: 0; pointer-events: none; transition: none; }
+  .hud-tl, .hud-obj, .hud-tr, .squad-bar, .hud-bottom { transition: opacity 0.16s; }
+
+  .hud-tl {
+    position: fixed; top: 18px; left: 22px; z-index: 12; pointer-events: none;
+    background: var(--panel); border-top: 2px solid var(--brass); padding: 8px 14px;
+    backdrop-filter: blur(10px); box-shadow: 0 4px 18px rgba(0,0,0,0.28);
+  }
+  .eyebrow { font-size: 9px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--brass); font-weight: 700; }
+  .brand { font-size: 18px; font-weight: 800; letter-spacing: 0.14em; color: var(--ink); line-height: 1.15; }
+  .subline { margin-top: 2px; font-size: 10px; letter-spacing: 0.13em; text-transform: uppercase; color: #7ed4ff; font-weight: 700; }
+
+  .hud-obj {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%); z-index: 12; pointer-events: none;
+    display: flex; gap: 10px; padding: 8px 14px; background: var(--panel);
+    border-top: 2px solid rgba(244,241,234,0.85); backdrop-filter: blur(10px);
+    box-shadow: 0 4px 16px rgba(0,0,0,0.26);
+  }
+  .obj-pill {
+    display: flex; align-items: center; gap: 6px; padding: 3px 10px;
+    font-size: 10px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase;
+    border: 1px solid rgba(255,255,255,0.20); background: rgba(255,255,255,0.06);
+  }
+  .obj-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+  .obj-pill.blue { border-color: rgba(47,150,255,0.70); background: rgba(47,150,255,0.20); }
+  .obj-pill.blue .obj-dot { background: var(--blue); }
+  .obj-pill.neutral { border-color: rgba(212,166,74,0.65); background: rgba(212,166,74,0.16); }
+  .obj-pill.neutral .obj-dot { background: var(--brass); }
+
+  .hud-tr {
+    position: fixed; top: 18px; right: 22px; z-index: 12; pointer-events: none;
+    display: flex; gap: 14px; padding: 8px 15px; background: var(--panel);
+    border-top: 2px solid var(--brass); backdrop-filter: blur(10px); font-variant-numeric: tabular-nums;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.28);
+  }
+  .stat { text-align: right; }
+  .stat-k { font-size: 8px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .stat-v { font-size: 15px; font-weight: 800; color: var(--ink); line-height: 1.15; }
+  .stat-v.blue { color: #6bb9ff; }
+  .stat-v.red { color: #ff786a; }
+  .stat-v.emp { color: var(--emp); }
+
+  .squad-bar {
+    position: fixed; left: 22px; bottom: 18px; z-index: 14; display: flex; gap: 8px;
+  }
+  .sq-card {
+    cursor: pointer; width: 126px; padding: 6px 10px 5px; background: var(--panel);
+    border: 1px solid rgba(255,255,255,0.16); border-top: 2px solid rgba(255,255,255,0.28);
+    backdrop-filter: blur(8px); transition: border-color 0.12s;
+  }
+  .sq-card.sel { border-color: var(--emp); border-top-color: var(--emp); background: rgba(16, 36, 44, 0.92); }
+  .sq-card.dead { opacity: 0.36; }
+  .sq-head { display: flex; justify-content: space-between; font-size: 9px; font-weight: 800; letter-spacing: 0.1em; font-variant-numeric: tabular-nums; }
+  .sq-role { font-size: 8.5px; color: var(--muted); letter-spacing: 0.12em; text-transform: uppercase; margin: 1px 0 4px; }
+  .sq-hp { height: 5px; background: rgba(255,255,255,0.15); overflow: hidden; }
+  .sq-hp i { display: block; height: 100%; background: var(--blue); transition: width 0.08s; }
+  .sq-cov { margin-top: 3px; font-size: 8px; letter-spacing: 0.14em; color: var(--emp); font-weight: 800; text-transform: uppercase; min-height: 0; line-height: 1.2; }
+  .sq-cov.open { color: rgba(232,228,218,0.42); font-weight: 600; }
+
+  .hud-bottom {
+    position: fixed; bottom: 18px; right: 22px; z-index: 12; pointer-events: none;
+    display: flex; gap: 11px; padding: 6px 13px; background: rgba(16, 20, 26, 0.86);
+    color: rgba(244, 241, 234, 0.92); font-size: 9px; letter-spacing: 0.13em; text-transform: uppercase;
+    white-space: nowrap; backdrop-filter: blur(8px);
+  }
+  .hud-bottom kbd { font-family: inherit; font-weight: 700; color: #fff; border: 1px solid rgba(255,255,255,0.34); padding: 1px 5px; margin-right: 3px; font-size: 8.5px; }
+
+  .banner {
+    position: fixed; inset: 0; z-index: 30; display: flex; justify-content: space-between; align-items: flex-end;
+    padding: 0 44px 32px; gap: 28px;
+    background: linear-gradient(to top, rgba(14, 20, 26, 0.92) 0%, rgba(14, 20, 26, 0.56) 20%, rgba(14, 20, 26, 0.0) 42%);
+  }
+  .banner.hidden { opacity: 0; pointer-events: none; }
+  .b-copy { max-width: 780px; }
+  .b-kicker { font-size: 10px; letter-spacing: 0.25em; text-transform: uppercase; color: var(--brass); font-weight: 700; margin-bottom: 5px; }
+  .b-title { font-size: clamp(30px, 4.2vw, 48px); font-weight: 800; letter-spacing: 0.10em; line-height: 1.04; margin-bottom: 7px; white-space: nowrap; }
+  .b-sub { font-size: 13px; color: rgba(240, 236, 228, 0.90); line-height: 1.48; }
+  .cta {
+    cursor: pointer; background: var(--blue); color: #fff; border: none;
+    padding: 13px 30px; font-size: 11px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase;
+    white-space: nowrap; transition: background 0.14s, transform 0.14s;
+  }
+  .cta:hover { background: #4da8ff; transform: translateY(-1px); }
+</style>
+</head>
+<body class="mode-title">
+<canvas id="application-canvas"></canvas>
+
+<div class="hud-tl">
+  <div class="eyebrow">PlayCanvas 2.25 &middot; Alpine Crossing</div>
+  <div class="brand">IRON BASTION</div>
+  <div class="subline" id="hud-sub">Squad Active &middot; Capture 3 Relays</div>
+</div>
+
+<div class="hud-obj">
+  <div class="obj-pill blue" id="flag-ALPHA"><span class="obj-dot"></span>Alpha</div>
+  <div class="obj-pill" id="flag-BRAVO"><span class="obj-dot"></span>Bravo</div>
+  <div class="obj-pill" id="flag-CHARLIE"><span class="obj-dot"></span>Charlie</div>
+</div>
+
+<div class="hud-tr">
+  <div class="stat"><div class="stat-k">Squad</div><div class="stat-v blue" id="st-blue">3/3</div></div>
+  <div class="stat"><div class="stat-k">Hostiles</div><div class="stat-v red" id="st-red">4/4</div></div>
+  <div class="stat"><div class="stat-k">EMP</div><div class="stat-v emp" id="st-emp">2</div></div>
+  <div class="stat"><div class="stat-k">Time</div><div class="stat-v" id="st-time">00.0</div></div>
+</div>
+
+<div class="squad-bar" id="squad-bar"></div>
+
+<div class="hud-bottom">
+  <span><kbd>1-3</kbd>Unit</span>
+  <span><kbd>4</kbd>All</span>
+  <span><kbd>Click</kbd>Move</span>
+  <span><kbd>F</kbd>EMP Flare</span>
+  <span><kbd>R</kbd>Reset</span>
+</div>
+
+<div class="banner" id="overlay">
+  <div class="b-copy">
+    <div class="b-kicker" id="ov-kicker">3-Specialist Squad &middot; Sandbag Cover &middot; EMP Flanks &middot; 3 Relays</div>
+    <div class="b-title" id="ov-title">IRON BASTION</div>
+    <div class="b-sub" id="ov-sub">Command Vanguard, Bastion, and Lance across a sunlit alpine concrete crossing. Use sandbag barricades for Half Cover (-45% dmg), trigger F to drop an EMP disruption flare on enemy defenders, and secure Alpha, Bravo, and Charlie to hold the sector.</div>
+  </div>
+  <button class="cta" id="btn-start">Deploy Squad</button>
+</div>
+
+<script src="../02_input_assets/playcanvas.min.js"></script>
+<script src="../02_input_assets/tactics_map.js"></script>
+<script>
+(() => {
+  'use strict';
+  const MAP = window.IRON_MAP;
+  const canvas = document.getElementById('application-canvas');
+
+  // ---------- SEEDED PRNG & PROCEDURAL PBR TEXTURES ----------
+  function makeRng(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+  function makeTex(device, size, drawFn, repeat = true) {
+    const c = document.createElement('canvas'); c.width = size; c.height = size;
+    drawFn(c.getContext('2d'), size);
+    const t = new pc.Texture(device, {
+      width: size, height: size, format: pc.PIXELFORMAT_RGBA8, mipmaps: true,
+      addressU: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE,
+      addressV: repeat ? pc.ADDRESS_REPEAT : pc.ADDRESS_CLAMP_TO_EDGE,
+    });
+    t.srgb = true; t.setSource(c); return t;
+  }
+  function makeMat(col, metal = 0.0, gloss = 0.30, emit = null, emitInt = 1.0, op = 1.0) {
+    const m = new pc.StandardMaterial();
+    m.diffuse = new pc.Color(...col); m.useMetalness = true; m.metalness = metal; m.gloss = gloss;
+    if (emit) { m.emissive = new pc.Color(...emit); m.emissiveIntensity = emitInt; }
+    if (op < 1.0) { m.opacity = op; m.blendType = pc.BLEND_NORMAL; m.depthWrite = false; }
+    else { m.blendType = pc.BLEND_NONE; }
+    m.update(); return m;
+  }
+
+  // ---------- WEB AUDIO ----------
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  function tone(f0, f1, dur, vol = 0.05, type = 'triangle', delay = 0) {
+    if (!audioCtx) return;
+    const t0 = audioCtx.currentTime + delay;
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t0 + dur);
+    g.gain.setValueAtTime(0.001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + dur + 0.02);
+  }
+  const sfxOrder = () => tone(680, 920, 0.08, 0.04, 'sine');
+  const sfxShot  = (isRed) => tone(isRed ? 340 : 540, isRed ? 120 : 180, 0.06, 0.025, 'sawtooth');
+  const sfxEmp   = () => { tone(420, 88, 0.45, 0.12, 'sawtooth'); tone(1100, 320, 0.35, 0.07, 'sine', 0.03); };
+  const sfxCap   = () => { [523, 659, 784].forEach((f, i) => tone(f, f * 1.01, 0.25, 0.06, 'triangle', i * 0.07)); };
+  const sfxWin   = () => { [392, 523, 659, 784, 1046].forEach((f, i) => tone(f, f * 1.01, 0.55, 0.08, 'triangle', i * 0.08)); };
+
+  // ---------- INIT PLAYCANVAS 2.25 ----------
+  const app = new pc.Application(canvas, {
+    graphicsDeviceOptions: { antialias: true, alpha: false, preserveDrawingBuffer: true },
+    keyboard: new pc.Keyboard(window),
+  });
+  app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
+  app.setCanvasResolution(pc.RESOLUTION_AUTO);
+  window.addEventListener('resize', () => app.resizeCanvas());
+
+  const SKY = new pc.Color(0.66, 0.75, 0.82);
+  app.scene.toneMapping = pc.TONEMAP_ACES;
+  app.scene.exposure = 1.04;
+  app.scene.ambientLight = new pc.Color(0.36, 0.42, 0.48);
+  app.scene.fog.type = pc.FOG_EXP2;
+  app.scene.fog.color = SKY.clone();
+  app.scene.fog.density = 0.0052;
+
+  const sun = new pc.Entity('Sun');
+  sun.addComponent('light', {
+    type: 'directional', color: new pc.Color(1.0, 0.93, 0.79), intensity: 1.56,
+    castShadows: true, shadowResolution: 2048, shadowDistance: 85,
+    shadowBias: 0.14, normalOffsetBias: 0.22, shadowType: pc.SHADOW_PCF3,
+  });
+  sun.setEulerAngles(44, 48, 0); app.root.addChild(sun);
+  const fill = new pc.Entity('SkyFill');
+  fill.addComponent('light', { type: 'directional', color: new pc.Color(0.58, 0.74, 0.92), intensity: 0.52, castShadows: false });
+  fill.setEulerAngles(30, -132, 0); app.root.addChild(fill);
+
+  const camera = new pc.Entity('Camera');
+  camera.addComponent('camera', { clearColor: SKY.clone(), fov: 40, farClip: 420 });
+  app.root.addChild(camera);
+
+  // ---------- PROCEDURAL MATERIALS (ALL SEEDED) ----------
+  const grassTex = makeTex(app.graphicsDevice, 512, (g, s) => {
+    const rnd = makeRng(701);
+    g.fillStyle = '#68795b'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 6500; i++) {
+      const x = rnd() * s, y = rnd() * s, w = 2 + rnd() * 6, h = 2 + rnd() * 6;
+      const v = rnd();
+      g.fillStyle = v > 0.62 ? 'rgba(134,149,106,0.20)' : v > 0.28 ? 'rgba(78,94,64,0.18)' : 'rgba(154,144,114,0.14)';
+      g.fillRect(x, y, w, h);
+    }
+    for (let i = 0; i < 90; i++) {
+      const x = rnd() * s, y = rnd() * s, r = 6 + rnd() * 14;
+      g.fillStyle = rnd() > 0.5 ? 'rgba(116,130,90,0.12)' : 'rgba(54,68,46,0.14)';
+      g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+    }
+  });
+  const outerGrassTex = makeTex(app.graphicsDevice, 512, (g, s) => {
+    const rnd = makeRng(777);
+    g.fillStyle = '#5e7054'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 3200; i++) {
+      g.fillStyle = rnd() > 0.5 ? 'rgba(118,132,96,0.18)' : 'rgba(56,68,48,0.18)';
+      g.fillRect(rnd() * s, rnd() * s, 4 + rnd() * 12, 4 + rnd() * 12);
+    }
+  });
+  const concTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    const rnd = makeRng(802);
+    g.fillStyle = '#bcc0c1'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2000; i++) {
+      g.fillStyle = rnd() > 0.5 ? 'rgba(255,255,255,0.10)' : 'rgba(46,52,58,0.10)';
+      g.fillRect(rnd() * s, rnd() * s, 2 + rnd() * 4, 2 + rnd() * 4);
+    }
+    for (let y = 0; y < s; y += 64) { g.fillStyle = 'rgba(58,64,70,0.28)'; g.fillRect(0, y, s, 2); }
+    for (let x = 0; x < s; x += 64) { g.fillStyle = 'rgba(58,64,70,0.22)'; g.fillRect(x, 0, 2, s); }
+    for (let i = 0; i < 40; i++) {
+      g.fillStyle = 'rgba(72,78,66,0.08)'; g.fillRect(rnd() * s, 0, 4 + rnd() * 10, s);
+    }
+  });
+  const pathTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    const rnd = makeRng(819);
+    g.fillStyle = '#cbc9c0'; g.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 32) {
+      g.fillStyle = 'rgba(76,78,74,0.24)'; g.fillRect(0, y, s, 2);
+      const off = ((y / 32) % 2) * 32;
+      for (let x = off; x < s; x += 64) g.fillRect(x, y, 2, 32);
+    }
+    for (let i = 0; i < 1600; i++) {
+      g.fillStyle = rnd() > 0.5 ? 'rgba(255,252,240,0.14)' : 'rgba(70,68,62,0.12)';
+      g.fillRect(rnd() * s, rnd() * s, 2 + rnd() * 3, 2 + rnd() * 3);
+    }
+  });
+  const cobbleTex = makeTex(app.graphicsDevice, 512, (g, s) => {
+    const rnd = makeRng(904);
+    g.fillStyle = '#4c575c'; g.fillRect(0, 0, s, s);
+    for (let i = 0; i < 1100; i++) {
+      const x = rnd() * s, y = rnd() * s, rx = 3 + rnd() * 9, ry = 2 + rnd() * 7;
+      const sh = 65 + Math.floor(rnd() * 62);
+      g.fillStyle = `rgb(${sh},${sh + 7},${sh + 11})`;
+      g.beginPath(); g.ellipse(x, y, rx, ry, rnd() * Math.PI, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(28,34,38,0.40)'; g.lineWidth = 1; g.stroke();
+    }
+    // Wet silt darkening down middle
+    const wg = g.createLinearGradient(0, 0, s, 0);
+    wg.addColorStop(0.0, 'rgba(30,42,48,0.0)');
+    wg.addColorStop(0.32, 'rgba(26,44,54,0.34)');
+    wg.addColorStop(0.50, 'rgba(22,46,60,0.52)');
+    wg.addColorStop(0.68, 'rgba(26,44,54,0.34)');
+    wg.addColorStop(1.0, 'rgba(30,42,48,0.0)');
+    g.fillStyle = wg; g.fillRect(0, 0, s, s);
+  });
+  const waterTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    const rnd = makeRng(912);
+    // Rich alpine glacial depth gradient: dark wet edge -> translucent teal -> bright sunlit center riffle
+    const wg = g.createLinearGradient(0, 0, s, 0);
+    wg.addColorStop(0.00, '#364442');
+    wg.addColorStop(0.14, '#2f5866');
+    wg.addColorStop(0.36, '#397388');
+    wg.addColorStop(0.50, '#4c8fa6');
+    wg.addColorStop(0.64, '#397388');
+    wg.addColorStop(0.86, '#2f5866');
+    wg.addColorStop(1.00, '#364442');
+    g.fillStyle = wg; g.fillRect(0, 0, s, s);
+    // Soft flowing current streaks & foam riffles (vertical = downstream!)
+    for (let i = 0; i < 140; i++) {
+      const x = 18 + rnd() * (s - 36), y = rnd() * s, h = 14 + rnd() * 44;
+      g.fillStyle = rnd() > 0.35 ? 'rgba(205,236,245,0.16)' : 'rgba(28,58,72,0.22)';
+      g.fillRect(x, y, 1.5 + rnd() * 3.0, h);
+    }
+    for (let i = 0; i < 65; i++) {
+      const x = 28 + rnd() * (s - 56), y = rnd() * s, r = 1.5 + rnd() * 3.5;
+      g.fillStyle = 'rgba(232,248,255,0.26)';
+      g.beginPath(); g.ellipse(x, y, r * 0.7, r * 2.2, 0, 0, Math.PI * 2); g.fill();
+    }
+  });
+  const empGlowTex = makeTex(app.graphicsDevice, 256, (g, s) => {
+    g.clearRect(0, 0, s, s);
+    const rg = g.createRadialGradient(s/2, s/2, 8, s/2, s/2, s/2 - 2);
+    rg.addColorStop(0.0, 'rgba(60,248,228,0.52)');
+    rg.addColorStop(0.45, 'rgba(40,224,205,0.22)');
+    rg.addColorStop(0.75, 'rgba(32,216,196,0.36)');
+    rg.addColorStop(0.88, 'rgba(24,206,188,0.08)');
+    rg.addColorStop(1.0, 'rgba(20,190,175,0.0)');
+    g.fillStyle = rg; g.fillRect(0, 0, s, s);
+  }, false);
+  const aoTex = makeTex(app.graphicsDevice, 128, (g, s) => {
+    g.clearRect(0, 0, s, s);
+    const rg = g.createRadialGradient(s/2, s/2, 4, s/2, s/2, s/2 - 2);
+    rg.addColorStop(0.0, 'rgba(10,14,16,0.48)');
+    rg.addColorStop(0.55, 'rgba(10,14,16,0.22)');
+    rg.addColorStop(1.0, 'rgba(10,14,16,0.0)');
+    g.fillStyle = rg; g.fillRect(0, 0, s, s);
+  }, false);
+  const hazardTex = makeTex(app.graphicsDevice, 128, (g, s) => {
+    g.fillStyle = '#d4a63a'; g.fillRect(0, 0, s, s);
+    g.fillStyle = '#24292e';
+    for (let i = -s; i < s * 2; i += 32) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 16, 0); g.lineTo(i - 48, s); g.lineTo(i - 64, s); g.closePath(); g.fill();
+    }
+  });
+
+  const groundMat    = new pc.StandardMaterial(); groundMat.diffuseMap = grassTex; groundMat.diffuseMapTiling = new pc.Vec2(6, 4); groundMat.gloss = 0.12; groundMat.blendType = pc.BLEND_NONE; groundMat.update();
+  const outerMat     = new pc.StandardMaterial(); outerMat.diffuseMap = outerGrassTex; outerMat.diffuseMapTiling = new pc.Vec2(18, 18); outerMat.gloss = 0.08; outerMat.blendType = pc.BLEND_NONE; outerMat.update();
+  const concMat      = new pc.StandardMaterial(); concMat.diffuseMap = concTex; concMat.diffuseMapTiling = new pc.Vec2(1, 1); concMat.gloss = 0.22; concMat.blendType = pc.BLEND_NONE; concMat.update();
+  const wallConcMat  = new pc.StandardMaterial(); wallConcMat.diffuseMap = concTex; wallConcMat.diffuseMapTiling = new pc.Vec2(4, 1); wallConcMat.gloss = 0.20; wallConcMat.blendType = pc.BLEND_NONE; wallConcMat.update();
+  const concDarkMat  = makeMat([0.46, 0.50, 0.53], 0.05, 0.22);
+  const pathMat      = new pc.StandardMaterial(); pathMat.diffuseMap = pathTex; pathMat.diffuseMapTiling = new pc.Vec2(3, 1); pathMat.gloss = 0.18; pathMat.blendType = pc.BLEND_NONE; pathMat.update();
+  const cobbleMat    = new pc.StandardMaterial(); cobbleMat.diffuseMap = cobbleTex; cobbleMat.diffuseMapTiling = new pc.Vec2(1, 20); cobbleMat.gloss = 0.28; cobbleMat.blendType = pc.BLEND_NONE; cobbleMat.update();
+  const streamMat    = new pc.StandardMaterial();
+  streamMat.diffuseMap = waterTex; streamMat.diffuseMapTiling = new pc.Vec2(1, 10);
+  streamMat.metalness = 0.14; streamMat.useMetalness = true; streamMat.gloss = 0.88; streamMat.blendType = pc.BLEND_NONE; streamMat.update();
+  const empGlowMat   = new pc.StandardMaterial();
+  empGlowMat.diffuse = new pc.Color(0.24, 0.96, 0.90); empGlowMat.emissive = new pc.Color(0.18, 0.94, 0.86); empGlowMat.emissiveIntensity = 1.6;
+  empGlowMat.opacityMap = empGlowTex; empGlowMat.opacityMapChannel = 'a'; empGlowMat.blendType = pc.BLEND_NORMAL; empGlowMat.depthWrite = false; empGlowMat.update();
+  const mtnForeMat   = makeMat([0.29, 0.37, 0.31], 0.0, 0.06);
+  const crateMat     = makeMat([0.38, 0.43, 0.34], 0.05, 0.18);
+  const tarpMat      = makeMat([0.46, 0.50, 0.48], 0.0, 0.14);
+  const scrubMat     = makeMat([0.26, 0.38, 0.24], 0.0, 0.10);
+  const rockMat      = makeMat([0.42, 0.46, 0.49], 0.0, 0.18);
+  const rockLightMat = makeMat([0.55, 0.58, 0.59], 0.0, 0.16);
+  const bagMatA      = makeMat([0.74, 0.64, 0.48], 0.0, 0.10);
+  const bagMatB      = makeMat([0.67, 0.58, 0.43], 0.0, 0.10);
+  const bagMatC      = makeMat([0.60, 0.54, 0.40], 0.0, 0.10);
+  const stakeMat     = makeMat([0.34, 0.25, 0.16], 0.0, 0.14);
+  const steelMat     = makeMat([0.26, 0.30, 0.34], 0.72, 0.46);
+  const steelLight   = makeMat([0.44, 0.48, 0.52], 0.68, 0.48);
+  const hazardMat    = new pc.StandardMaterial(); hazardMat.diffuseMap = hazardTex; hazardMat.gloss = 0.30; hazardMat.blendType = pc.BLEND_NONE; hazardMat.update();
+  const pineMatA     = makeMat([0.19, 0.30, 0.22], 0.0, 0.12);
+  const pineMatB     = makeMat([0.24, 0.35, 0.26], 0.0, 0.12);
+  const pineMatC     = makeMat([0.27, 0.38, 0.30], 0.0, 0.12);
+  const trunkMat     = makeMat([0.28, 0.20, 0.14], 0.0, 0.12);
+  const mtnNearMat   = makeMat([0.34, 0.41, 0.42], 0.0, 0.06);
+  const mtnMidMat    = makeMat([0.46, 0.52, 0.58], 0.0, 0.06);
+  const mtnSnowMat   = makeMat([0.74, 0.79, 0.84], 0.0, 0.12);
+  const brassMat     = makeMat([0.78, 0.62, 0.30], 0.82, 0.58);
+  const blueMat      = makeMat([0.14, 0.50, 0.94], 0.24, 0.58);
+  const blueTrim     = makeMat([0.22, 0.64, 0.98], 0.32, 0.62);
+  const blueDark     = makeMat([0.12, 0.20, 0.32], 0.34, 0.44);
+  const cloakMat     = makeMat([0.14, 0.22, 0.34], 0.05, 0.18);
+  const packMat      = makeMat([0.52, 0.47, 0.36], 0.0, 0.16);
+  const redMat       = makeMat([0.82, 0.22, 0.18], 0.22, 0.52);
+  const redDark      = makeMat([0.24, 0.15, 0.16], 0.32, 0.42);
+  const visorBlue    = makeMat([0.26, 0.92, 0.98], 0.1, 0.9, [0.22, 0.88, 0.96], 1.35);
+  const visorRed     = makeMat([1.0, 0.72, 0.20], 0.1, 0.9, [1.0, 0.60, 0.16], 1.35);
+  const winGlowMat   = makeMat([0.96, 0.78, 0.42], 0.0, 0.6, [0.95, 0.74, 0.36], 0.9);
+  const empOuterMat  = makeMat([0.18, 0.88, 0.78], 0.0, 0.85, [0.16, 0.88, 0.76], 1.25, 0.46);
+  const empInnerMat  = makeMat([0.36, 0.96, 0.90], 0.0, 0.9, [0.30, 0.94, 0.88], 1.55, 0.78);
+  const empBeamMat   = makeMat([0.24, 0.92, 0.86], 0.0, 0.9, [0.22, 0.90, 0.84], 1.4, 0.28);
+  const selRingMat   = makeMat([0.16, 0.94, 0.82], 0.0, 0.9, [0.14, 0.92, 0.80], 1.5);
+  const dashMat      = makeMat([0.22, 0.92, 0.96], 0.0, 0.9, [0.18, 0.88, 0.96], 1.45, 0.86);
+  const destMat      = makeMat([0.22, 0.84, 0.98], 0.0, 0.9, [0.20, 0.82, 0.96], 1.45, 0.85);
+  const bTracerMat   = makeMat([0.52, 0.92, 1.0], 0.0, 0.9, [0.34, 0.86, 1.0], 2.2);
+  const rTracerMat   = makeMat([1.0, 0.48, 0.26], 0.0, 0.9, [1.0, 0.34, 0.16], 2.2);
+  const muzzleMat    = makeMat([1.0, 0.92, 0.62], 0.0, 0.9, [1.0, 0.82, 0.38], 2.4, 0.90);
+  const sparkMat     = makeMat([1.0, 0.80, 0.40], 0.0, 0.9, [1.0, 0.72, 0.28], 2.1);
+  const flagBlueM    = makeMat([0.16, 0.56, 0.96], 0.0, 0.36, [0.12, 0.46, 0.88], 0.36);
+  const flagRedM     = makeMat([0.86, 0.24, 0.20], 0.0, 0.36, [0.78, 0.18, 0.16], 0.36);
+  const flagNeuM     = makeMat([0.84, 0.68, 0.28], 0.0, 0.36, [0.76, 0.58, 0.22], 0.32);
+  const covPipMat    = makeMat([0.18, 0.90, 0.76], 0.0, 0.9, [0.16, 0.88, 0.74], 1.45);
+  const stunArcMat   = makeMat([0.24, 0.96, 0.88], 0.0, 0.9, [0.22, 0.94, 0.86], 1.9);
+
+  const aoMat = new pc.StandardMaterial();
+  aoMat.diffuse = new pc.Color(0, 0, 0);
+  aoMat.opacityMap = aoTex; aoMat.opacityMapChannel = 'a';
+  aoMat.blendType = pc.BLEND_NORMAL; aoMat.depthWrite = false; aoMat.gloss = 0.0; aoMat.update();
+
+  // ---------- PROCEDURAL MESH HELPERS ----------
+  function makeRingMesh(rIn, rOut, segs = 48) {
+    const pos = [], idx = [];
+    for (let i = 0; i <= segs; i++) {
+      const a = (i / segs) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+      pos.push(ca * rIn, 0, sa * rIn, ca * rOut, 0, sa * rOut);
+      if (i < segs) { const b = i * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+    }
+    const m = new pc.Mesh(app.graphicsDevice);
+    m.setPositions(pos); m.setIndices(idx); m.setNormals(pc.calculateNormals(pos, idx)); m.update(); return m;
+  }
+  function makeSpruceTierMesh(radius, height, lobes = 10, seed = 1) {
+    const rnd = makeRng(seed);
+    const pos = [0, height, 0], idx = [];
+    const pts = lobes * 2;
+    for (let i = 0; i <= pts; i++) {
+      const a = (i / pts) * Math.PI * 2;
+      const isTip = (i % 2 === 0);
+      const rr = radius * (isTip ? (0.94 + rnd() * 0.20) : (0.58 + rnd() * 0.14));
+      const yy = isTip ? -0.14 * height : 0.04 * height;
+      pos.push(Math.cos(a) * rr, yy, Math.sin(a) * rr);
+    }
+    pos.push(0, 0.05 * height, 0);
+    const bot = pos.length / 3 - 1;
+    for (let i = 1; i <= pts; i++) {
+      idx.push(0, i + 1, i);
+      idx.push(bot, i, i + 1);
+    }
+    const m = new pc.Mesh(app.graphicsDevice);
+    m.setPositions(pos); m.setIndices(idx); m.setNormals(pc.calculateNormals(pos, idx)); m.update(); return m;
+  }
+  function makeRidgeMesh(width, depth, peaks, segX = 56, seed = 11) {
+    const rnd = makeRng(seed);
+    const pos = [], idx = [];
+    for (let iz = 0; iz <= 2; iz++) {
+      const zt = (iz / 2);
+      const z = (zt - 1) * depth * 0.5;
+      for (let ix = 0; ix <= segX; ix++) {
+        const xt = ix / segX;
+        const x = (xt - 0.5) * width;
+        let h = 0;
+        if (iz === 1) {
+          peaks.forEach(p => {
+            const d = (xt - p.u) / p.w;
+            h = Math.max(h, p.h * Math.pow(Math.max(0, 1 - d * d), 1.35));
+          });
+          h += Math.sin(xt * 16.0 + seed) * 1.15 + Math.cos(xt * 31.0 + seed * 0.7) * 0.55 + (rnd() - 0.5) * 0.5;
+          h = Math.max(0.2, h);
+        } else {
+          h = -3.0;
+        }
+        pos.push(x, h, z);
+      }
+    }
+    const stride = segX + 1;
+    for (let iz = 0; iz < 2; iz++) {
+      for (let ix = 0; ix < segX; ix++) {
+        const a = iz * stride + ix, b = a + 1, c = a + stride, d = c + 1;
+        idx.push(a, c, b, b, c, d);
+      }
+    }
+    const m = new pc.Mesh(app.graphicsDevice);
+    m.setPositions(pos); m.setIndices(idx); m.setNormals(pc.calculateNormals(pos, idx)); m.update(); return m;
+  }
+  function addPrim(par, t, x, y, z, sx, sy, sz, mat, sh = true, rx = 0, ry = 0, rz = 0) {
+    const e = new pc.Entity(); e.addComponent('render', { type: t, material: mat, castShadows: sh, receiveShadows: true });
+    e.setLocalPosition(x, y, z); e.setLocalScale(sx, sy, sz); if (rx || ry || rz) e.setEulerAngles(rx, ry, rz); par.addChild(e); return e;
+  }
+  function addMesh(par, mesh, mat, x, y, z, sh = true, rx = 0, ry = 0, rz = 0) {
+    const e = new pc.Entity(); e.addComponent('render', { meshInstances: [new pc.MeshInstance(mesh, mat)], castShadows: sh, receiveShadows: true });
+    e.setLocalPosition(x, y, z); if (rx || ry || rz) e.setEulerAngles(rx, ry, rz); par.addChild(e); return e;
+  }
+  function addAO(par, x, z, sx, sz) {
+    const e = new pc.Entity(); e.addComponent('render', { type: 'plane', material: aoMat, castShadows: false, receiveShadows: false });
+    e.setLocalPosition(x, 0.03, z); e.setLocalScale(sx, 1, sz); par.addChild(e); return e;
+  }
+
+  // ---------- CONTINUOUS ALPINE VALLEY & MOUNTAIN HORIZON ----------
+  // Wide valley skirt extending beyond fog so the crossing never floats!
+  addPrim(app.root, 'box', 0, -0.58, 0, 380, 1.0, 380, outerMat, false);
+  // Inner fortress lawn plateau (opaque pass!)
+  addPrim(app.root, 'box', 0, -0.50, 0, 56, 1.0, 44, groundMat, false);
+
+  // 3-tier forested foothills + slate granite peaks + distant snow massifs!
+  // Valley gorge carved around x=-4.2 (u ≈ 0.48) so river vanishes into misty mountain pass!
+  addMesh(app.root, makeRidgeMesh(210, 44, [
+    { u: 0.14, h: 12, w: 0.18 }, { u: 0.34, h: 11, w: 0.12 },
+    { u: 0.62, h: 12, w: 0.14 }, { u: 0.80, h: 14, w: 0.18 },
+  ], 72, 13), mtnForeMat, 0, -0.4, -38, false);
+  addMesh(app.root, makeRidgeMesh(240, 56, [
+    { u: 0.12, h: 24, w: 0.15 }, { u: 0.32, h: 21, w: 0.14 },
+    { u: 0.54, h: 20, w: 0.15 }, { u: 0.72, h: 26, w: 0.15 }, { u: 0.90, h: 23, w: 0.15 },
+  ], 80, 19), mtnNearMat, 0, -0.5, -58, false);
+  addMesh(app.root, makeRidgeMesh(280, 62, [
+    { u: 0.18, h: 35, w: 0.14 }, { u: 0.44, h: 38, w: 0.14 },
+    { u: 0.66, h: 34, w: 0.13 }, { u: 0.86, h: 37, w: 0.14 },
+  ], 88, 37), mtnMidMat, 0, -0.5, -88, false);
+  addMesh(app.root, makeRidgeMesh(260, 48, [
+    { u: 0.18, h: 40, w: 0.08 }, { u: 0.44, h: 44, w: 0.09 }, { u: 0.86, h: 42, w: 0.08 },
+  ], 64, 53), mtnSnowMat, 0, -0.5, -98, false);
+  // Wide gentle valley shoulders sealing left/right edges softly
+  addMesh(app.root, makeRidgeMesh(180, 46, [{ u: 0.30, h: 11, w: 0.34 }, { u: 0.72, h: 13, w: 0.32 }], 40, 71), mtnForeMat, -64, -1.0, -18, false, 0, 82, 0);
+  addMesh(app.root, makeRidgeMesh(180, 46, [{ u: 0.30, h: 12, w: 0.34 }, { u: 0.72, h: 14, w: 0.32 }], 40, 83), mtnForeMat,  64, -1.0, -18, false, 0, -82, 0);
+
+  // ---------- CURVING ALPINE STREAM & COBBLE CHANNEL (VANISHES INTO GORGE!) ----------
+  function riverCenterX(z) {
+    if (z >= -17.0) return -4.2;
+    const t = Math.min(1, (-17.0 - z) / 50.0);
+    return -4.2 + Math.sin(t * 2.1) * 10.5 * t; // gracefully curves east behind foothills into fog!
+  }
+  function addRiverRibbon(halfW, yOff, mat, zMin, zMax, segs, uScale = 1.0, vScale = 1.0) {
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i <= segs; i++) {
+      const f = i / segs;
+      const z = zMin + f * (zMax - zMin);
+      const cx = riverCenterX(z) + (yOff > 0 ? Math.sin(z * 0.14) * 0.25 : 0);
+      const hw = halfW * (z < -17 ? (1.0 - Math.max(0, (-17 - z) / 95) * 0.35) : 1.0);
+      pos.push(cx - hw, yOff, z, cx + hw, yOff, z);
+      uv.push(0, f * vScale, uScale, f * vScale);
+      if (i < segs) { const b = i * 2; idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+    }
+    const m = new pc.Mesh(app.graphicsDevice);
+    m.setPositions(pos); m.setUvs(0, uv); m.setIndices(idx); m.setNormals(pc.calculateNormals(pos, idx)); m.update();
+    addMesh(app.root, m, mat, 0, 0, 0, false);
+  }
+  // Wide cobble gravel bed curving cleanly into the distant valley canyon (z=-78..+52)
+  addRiverRibbon(2.65, 0.012, cobbleMat, -78, 52, 68, 1.0, 1.0);
+  // Textured flowing alpine water channel down the middle!
+  addRiverRibbon(1.22, 0.042, streamMat, -78, 52, 68, 1.0, 1.0);
+  // Concrete battered embankments ONLY inside fortress bounds (z=-17.2..+42) — natural riverbanks outside!
+  addPrim(app.root, 'box', -6.85, 0.14, 12.4, 0.56, 0.42, 59.2, concMat, true);
+  addPrim(app.root, 'box', -1.55, 0.14, 12.4, 0.56, 0.42, 59.2, concMat, true);
+  // Natural shoreline boulders framing outer curving river outside the blast gate!
+  const brRng = makeRng(612);
+  for (let z = -19; z >= -52; z -= 4.5) {
+    const cx = riverCenterX(z);
+    addPrim(app.root, 'sphere', cx - 2.65 - brRng() * 0.7, 0.25, z, 1.2 + brRng() * 0.8, 0.58 + brRng() * 0.35, 1.0 + brRng() * 0.6, z % 9 === 0 ? rockLightMat : rockMat, true, 0, brRng() * 180, 0);
+    addPrim(app.root, 'sphere', cx + 2.65 + brRng() * 0.7, 0.25, z - 1.5, 1.2 + brRng() * 0.8, 0.58 + brRng() * 0.35, 1.0 + brRng() * 0.6, rockMat, true, 0, brRng() * 180, 0);
+  }
+  for (let rz = -15; rz <= 15; rz += 6) {
+    addPrim(app.root, 'box', -6.52, 0.10, rz, 0.28, 0.32, 0.36, concDarkMat, true);
+    addPrim(app.root, 'box', -1.88, 0.10, rz, 0.28, 0.32, 0.36, concDarkMat, true);
+  }
+  // Smooth scattered river boulders along streambed
+  const rRng = makeRng(441);
+  [[-5.6,-12.5],[-2.7,-11.0],[-5.3,-2.5],[-2.8,0.8],[-5.7,1.4],[-2.6,10.2],[-5.4,11.8],[-3.1,14.2],[-5.1,-14.8]].forEach(([bx, bz], i) => {
+    const sc = 0.55 + rRng() * 0.65;
+    addPrim(app.root, 'sphere', bx, 0.10, bz, sc * 1.25, sc * 0.52, sc * 0.95, i % 2 ? rockMat : rockLightMat, true, 0, rRng() * 180, 0);
+  });
+
+  // ---------- 2 ORTHOGONAL STEEL GIRDER TRUSS BRIDGES ----------
+  [-7.2, 5.2].forEach(bz => {
+    addPrim(app.root, 'box', -4.2, 0.14, bz, 6.2, 0.26, 4.4, concMat, true);
+    // Plank/expansion deck joints
+    for (let dx = -2.4; dx <= 2.4; dx += 1.2) {
+      addPrim(app.root, 'box', -4.2 + dx, 0.28, bz, 0.08, 0.02, 4.1, concDarkMat, false);
+    }
+    // Side I-beam steel girders + vertical stanchions + corner hazard bollards
+    [-2.08, 2.08].forEach(oz => {
+      addPrim(app.root, 'box', -4.2, 0.36, bz + oz, 6.3, 0.22, 0.22, steelMat, true);
+      addPrim(app.root, 'box', -4.2, 0.86, bz + oz, 6.3, 0.10, 0.14, steelLight, true);
+      for (let dx = -2.8; dx <= 2.8; dx += 1.4) {
+        addPrim(app.root, 'box', -4.2 + dx, 0.62, bz + oz, 0.12, 0.56, 0.14, steelMat, true);
+      }
+      // Corner bollards
+      addPrim(app.root, 'cylinder', -7.2, 0.52, bz + oz * 0.92, 0.22, 0.72, 0.22, hazardMat, true);
+      addPrim(app.root, 'cylinder', -1.2, 0.52, bz + oz * 0.92, 0.22, 0.72, 0.22, hazardMat, true);
+    });
+  });
+
+  // ---------- CLEAN ARCHITECTURAL WALKWAYS (ZERO BRIDGE CLIPPING!) ----------
+  function addPathSeg(x1, z1, x2, z2, w = 2.15) {
+    const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+    const len = Math.hypot(x2 - x1, z2 - z1);
+    const yaw = Math.atan2(-(x2 - x1), -(z2 - z1)) * 57.2958;
+    addPrim(app.root, 'box', cx, 0.025, cz, w, 0.05, len, pathMat, false, 0, yaw, 0);
+  }
+  // West side: ALPHA -> North Bridge approach -> North Bridge -> BRAVO (orthogonal!)
+  addPathSeg(-14.5, 0.0, -9.8, -7.2, 2.05);
+  addPathSeg(-9.8, -7.2, -7.2, -7.2, 2.40);
+  addPathSeg(-1.2, -7.2,  0.0, -7.2, 2.40);
+  // South approach: ALPHA -> South Bridge -> East ramp -> CHARLIE
+  addPathSeg(-14.5, 0.0, -9.8, 5.2, 2.00);
+  addPathSeg(-9.8, 5.2, -7.2, 5.2, 2.40);
+  addPathSeg(-1.2, 5.2, 13.5, 4.2, 2.05);
+  // East side: BRAVO -> CHARLIE (well east of river bank x=-1.55!)
+  addPathSeg(0.0, -7.2, 13.5, 4.2, 2.15);
+
+  // ---------- CONCRETE BUNKER WALLS, BUTTRESSES, GATE & WATCHTOWERS ----------
+  // North wall split symmetrically around x=-4.2 river sluice gate (ZERO gaps!)
+  addPrim(app.root, 'box', -16.2, 1.05, -17.2, 15.6, 2.1, 1.5, wallConcMat, true);
+  addPrim(app.root, 'box',  11.9, 1.05, -17.2, 23.8, 2.1, 1.5, wallConcMat, true);
+  addPrim(app.root, 'box', -16.2, 2.20, -17.2, 15.8, 0.26, 1.76, concDarkMat, true);
+  addPrim(app.root, 'box',  11.9, 2.20, -17.2, 24.0, 0.26, 1.76, concDarkMat, true);
+  // Central north bunker sluice-gate arch directly framing river channel x=-4.2 ([-8.4, 0.0])
+  addPrim(app.root, 'box', -8.4, 1.25, -17.2, 1.1, 2.5, 1.85, concDarkMat, true);
+  addPrim(app.root, 'box',  0.0, 1.25, -17.2, 1.1, 2.5, 1.85, concDarkMat, true);
+  addPrim(app.root, 'box', -4.2, 2.58, -17.2, 9.6, 0.88, 1.96, concDarkMat, true);
+  addPrim(app.root, 'box', -4.2, 1.38, -17.30, 7.6, 1.9, 0.24, steelMat, true);
+  for (let gx = -7.0; gx <= -1.4; gx += 1.4) {
+    addPrim(app.root, 'box', gx, 0.45, -17.2, 0.22, 1.15, 0.22, steelLight, true); // sluice bars
+  }
+  addPrim(app.root, 'box', -4.2, 0.30, -16.42, 7.8, 0.24, 0.22, hazardMat, true);
+  addPrim(app.root, 'box', -4.2, 2.18, -16.18, 1.2, 0.16, 0.14, winGlowMat, false);
+  // Side perimeter walls
+  addPrim(app.root, 'box', -23.2, 1.05, 0, 1.5, 2.1, 35.4, wallConcMat, true);
+  addPrim(app.root, 'box',  23.2, 1.05, 0, 1.5, 2.1, 35.4, wallConcMat, true);
+  addPrim(app.root, 'box', -23.2, 2.20, 0, 1.76, 0.26, 35.6, concDarkMat, true);
+  addPrim(app.root, 'box',  23.2, 2.20, 0, 1.76, 0.26, 35.6, concDarkMat, true);
+  // Wall buttresses every ~7.5m
+  [-17, -10.5, 2.5, 9.5, 16.5].forEach(bx => {
+    addPrim(app.root, 'box', bx, 0.95, -16.25, 0.65, 1.9, 0.52, concDarkMat, true);
+  });
+  [-10, -2, 6, 12].forEach(bz => {
+    addPrim(app.root, 'box', -22.25, 0.95, bz, 0.52, 1.9, 0.65, concDarkMat, true);
+    addPrim(app.root, 'box',  22.25, 0.95, bz, 0.52, 1.9, 0.65, concDarkMat, true);
+  });
+  // Corner Watchtowers with slit windows, parapet roof, hatch & comms antenna!
+  [[-22.2,-16.2],[22.2,-16.2],[-22.2,16.2],[22.2,16.2]].forEach(([tx, tz], i) => {
+    addPrim(app.root, 'box', tx, 2.25, tz, 3.4, 4.5, 3.4, concMat, true);
+    addPrim(app.root, 'box', tx, 0.45, tz, 3.85, 0.9, 3.85, concDarkMat, true); // armored base plinth
+    addPrim(app.root, 'box', tx, 4.62, tz, 3.9, 0.42, 3.9, steelMat, true);     // roof overhang
+    addPrim(app.root, 'box', tx, 4.92, tz, 3.6, 0.24, 3.6, concDarkMat, true);  // parapet lip
+    // Recessed observation window slits facing courtyard
+    const faceZ = tz < 0 ? tz + 1.72 : tz - 1.72;
+    addPrim(app.root, 'box', tx, 3.6, faceZ, 1.8, 0.34, 0.14, winGlowMat, false);
+    const faceX = tx < 0 ? tx + 1.72 : tx - 1.72;
+    addPrim(app.root, 'box', faceX, 3.6, tz, 0.14, 0.34, 1.8, winGlowMat, false);
+    // Roof antenna mast / radar detail on north towers
+    if (i < 2) {
+      addPrim(app.root, 'cylinder', tx + (i === 0 ? -0.6 : 0.6), 6.2, tz, 0.09, 2.6, 0.09, steelLight, true);
+      addPrim(app.root, 'box', tx + (i === 0 ? 0.5 : -0.5), 5.25, tz + 0.3, 1.0, 0.48, 0.9, steelMat, true);
+      addPrim(app.root, 'sphere', tx + (i === 0 ? -0.6 : 0.6), 7.52, tz, 0.16, 0.16, 0.16, visorRed, false);
+    }
+  });
+
+  // ---------- MULTI-TIER SCULPTED ALPINE SPRUCES & BOULDERS ----------
+  const spruceMeshes = [
+    makeSpruceTierMesh(2.05, 1.9, 9, 101),
+    makeSpruceTierMesh(1.62, 1.7, 9, 102),
+    makeSpruceTierMesh(1.18, 1.5, 8, 103),
+    makeSpruceTierMesh(0.72, 1.35, 7, 104),
+  ];
+  function addSpruce(x, z, scale = 1.0, shade = 0) {
+    const pm = [pineMatA, pineMatB, pineMatC][shade % 3];
+    addAO(app.root, x, z, 3.2 * scale, 3.2 * scale);
+    addPrim(app.root, 'cylinder', x, 1.05 * scale, z, 0.32 * scale, 2.1 * scale, 0.32 * scale, trunkMat, true);
+    const tierY = [1.85, 3.00, 4.05, 4.95];
+    spruceMeshes.forEach((m, i) => {
+      const e = addMesh(app.root, m, pm, x, tierY[i] * scale, z, true, 0, shade * 37 + i * 24, 0);
+      e.setLocalScale(scale, scale, scale);
+    });
+  }
+  [
+    // Organic clusters breaking up the picket-fence row & blending foothill base!
+    [-26.2,-13.8,1.18,0],[-28.2,-10.2,0.86,1],[-25.4,-17.8,1.02,2],[-29.5,-21.4,1.25,0],
+    [-26.0,3.4,1.05,2],[-27.9,7.6,0.84,0],
+    [25.8,-12.5,1.14,1],[28.4,-8.4,0.90,2],[25.2,-19.4,1.16,0],[29.8,-22.2,1.28,2],
+    [25.6,4.8,1.08,0],[27.8,9.2,0.82,1],
+    [-20.8,-22.0,1.22,2],[-17.5,-25.4,1.38,0],[-14.0,-21.0,0.90,1],[-10.6,-25.8,1.28,2],[-12.4,-20.2,0.82,0],
+    [4.4,-21.4,1.12,0],[7.2,-26.0,1.36,1],[11.0,-21.8,0.96,2],[16.4,-24.6,1.30,0],[19.8,-21.4,1.02,1],
+    [-33.0,-26.8,1.32,1],[32.6,-26.0,1.28,2],[1.4,-28.5,1.18,1],[-9.8,-31.5,1.42,0],[14.2,-31.0,1.36,2],
+  ].forEach(([px, pz, sc, sh]) => addSpruce(px, pz, sc, sh));
+
+  // Lived-in outpost ground dressing: ammo crates, tarp pallets & low alpine scrub clusters
+  [[-18.8,-12.0,0.95],[17.8,-12.8,1.05],[-17.6,9.8,0.90],[17.5,11.6,1.10],[-12.0,-14.4,0.80],[8.2,12.4,0.90]].forEach(([sx, sz, sc], i) => {
+    addAO(app.root, sx, sz, 2.2 * sc, 2.2 * sc);
+    addPrim(app.root, 'sphere', sx, 0.28 * sc, sz, 1.05 * sc, 0.62 * sc, 0.95 * sc, scrubMat, true, 0, i * 35, 0);
+    addPrim(app.root, 'sphere', sx + 0.52 * sc, 0.22 * sc, sz - 0.34 * sc, 0.72 * sc, 0.48 * sc, 0.68 * sc, pineMatB, true);
+  });
+  [[-19.6,-5.8,14],[-19.4,-4.6,2],[19.2,-7.6,-12],[18.6,0.4,8],[4.8,-13.6,22]].forEach(([cx, cz, yaw], i) => {
+    addAO(app.root, cx, cz, 1.6, 1.3);
+    addPrim(app.root, 'box', cx, 0.36, cz, 1.15, 0.72, 0.76, i % 2 ? crateMat : tarpMat, true, 0, yaw, 0);
+    addPrim(app.root, 'box', cx + 0.12, 0.84, cz - 0.06, 0.68, 0.28, 0.50, concDarkMat, true, 0, yaw + 8, 0);
+  });
+
+  // Decorative alpine rock clusters outside walls & near riverbanks
+  [[-19.0,-13.2,1.1],[19.5,-12.4,1.0],[19.2,12.2,1.25],[-19.6,11.6,1.0],[-10.8,12.8,0.85],[4.8,-13.8,0.95]].forEach(([rx, rz, sc], i) => {
+    addAO(app.root, rx, rz, 2.2 * sc, 1.8 * sc);
+    addPrim(app.root, 'sphere', rx, 0.32 * sc, rz, 1.35 * sc, 0.68 * sc, 1.05 * sc, i % 2 ? rockMat : rockLightMat, true, 0, i * 47, 0);
+    addPrim(app.root, 'sphere', rx + 0.68 * sc, 0.20 * sc, rz + 0.38 * sc, 0.72 * sc, 0.44 * sc, 0.64 * sc, rockMat, true, 0, i * 71, 0);
+  });
+
+  // ---------- 6 SCULPTED MULTI-COURSE SANDBAG BARRICADES ----------
+  const sbRng = makeRng(311);
+  const bagMats = [bagMatA, bagMatB, bagMatC];
+  MAP.cover.forEach(c => {
+    addAO(app.root, c.x, c.z, c.w + 1.1, c.d + 1.1);
+    const horizontal = c.w >= c.d;
+    const len = horizontal ? c.w : c.d;
+    const thk = horizontal ? c.d : c.w;
+    // Low concrete jersey plinth
+    addPrim(app.root, 'box', c.x, 0.12, c.z, c.w + 0.18, 0.24, c.d + 0.18, concDarkMat, true);
+    // Timber end-stakes holding stack
+    [-len/2 + 0.10, len/2 - 0.10].forEach(off => {
+      const sx = horizontal ? c.x + off : c.x;
+      const sz = horizontal ? c.z : c.z + off;
+      addPrim(app.root, 'cylinder', sx, 0.62, sz, 0.12, 1.24, 0.12, stakeMat, true);
+    });
+    // 3 staggered courses of plump rounded canvas sandbags!
+    const bagLen = 0.86, bagH = 0.31, bagW = Math.min(0.62, thk * 0.62);
+    for (let row = 0; row < 3; row++) {
+      const y = 0.36 + row * 0.27;
+      const nBags = Math.max(2, Math.floor((len - (row % 2 ? 0.52 : 0.18)) / (bagLen * 0.88)));
+      const span = (nBags - 1) * (bagLen * 0.86);
+      [-thk * 0.20, thk * 0.20].forEach(lat => {
+        for (let b = 0; b < nBags; b++) {
+          const along = -span / 2 + b * (bagLen * 0.86);
+          const bx = horizontal ? c.x + along : c.x + lat;
+          const bz = horizontal ? c.z + lat : c.z + along;
+          const bm = bagMats[Math.floor(sbRng() * bagMats.length)];
+          const sx = horizontal ? bagLen * (0.94 + sbRng() * 0.10) : bagW;
+          const sz = horizontal ? bagW : bagLen * (0.94 + sbRng() * 0.10);
+          addPrim(app.root, 'sphere', bx, y, bz, sx, bagH, sz, bm, true, (sbRng() - 0.5) * 4, (sbRng() - 0.5) * 7, (sbRng() - 0.5) * 3);
+        }
+      });
+    }
+  });
+
+  // ---------- 3 RELAY OBJECTIVE FLAGS (SEGMENTED WAVING CLOTH) ----------
+  const flags = MAP.flags.map(f => {
+    addAO(app.root, f.x, f.z, 4.6, 4.6);
+    addPrim(app.root, 'cylinder', f.x, 0.08, f.z, 3.8, 0.16, 3.8, concMat, false);
+    addPrim(app.root, 'cylinder', f.x, 0.19, f.z, 1.35, 0.14, 1.35, concDarkMat, true);
+    const ringMat = f.owner === 'blue' ? flagBlueM : flagRedM;
+    const ring = new pc.Entity(`FRing_${f.id}`);
+    ring.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(2.9, 3.22, 56), ringMat)], castShadows: false });
+    ring.setPosition(f.x, 0.085, f.z); app.root.addChild(ring);
+    addPrim(app.root, 'cylinder', f.x, 2.85, f.z, 0.14, 5.5, 0.14, steelMat, true);
+    addPrim(app.root, 'sphere', f.x, 5.66, f.z, 0.28, 0.28, 0.28, brassMat, true);
+    // Seamless parent-child waving flag ribbon (zero gaps!)
+    const flagRoot = new pc.Entity(); flagRoot.setPosition(f.x + 0.06, 4.95, f.z); app.root.addChild(flagRoot);
+    const clothPanels = [];
+    let parent = flagRoot;
+    for (let k = 0; k < 3; k++) {
+      const joint = new pc.Entity(); joint.setLocalPosition(k === 0 ? 0 : 0.60, 0, 0); parent.addChild(joint);
+      const p = addPrim(joint, 'box', 0.32, 0, 0, 0.72, 0.90 - k * 0.06, 0.06, ringMat, true);
+      clothPanels.push({ joint, mesh: p });
+      parent = joint;
+    }
+    return { cfg: f, owner: f.owner, prog: f.prog, ring, flagRoot, clothPanels };
+  });
+
+  // ---------- ARTICULATED TACTICAL SOLDIER RIGS ----------
+  function buildUnit(isBlue, role = 'Rifle') {
+    const root = new pc.Entity(); app.root.addChild(root);
+    addAO(root, 0, 0, 1.75, 1.75);
+    const bodyM = isBlue ? blueMat : redMat;
+    const trimM = isBlue ? blueTrim : redMat;
+    const darkM = isBlue ? blueDark : redDark;
+    const visM  = isBlue ? visorBlue : visorRed;
+    const torso = new pc.Entity(); root.addChild(torso); torso.setLocalPosition(0, 1.05, 0);
+
+    // Armored chest + waist belt + shoulder pauldrons
+    addPrim(torso, 'box', 0, 0.06, 0, role === 'Shield' ? 0.72 : 0.56, 0.62, 0.36, bodyM, true);
+    addPrim(torso, 'box', 0, -0.22, 0, role === 'Shield' ? 0.62 : 0.48, 0.14, 0.34, darkM, true);
+    addPrim(torso, 'sphere', role === 'Shield' ? -0.44 : -0.35, 0.24, 0, 0.26, 0.22, 0.28, trimM, true);
+    addPrim(torso, 'sphere', role === 'Shield' ?  0.44 :  0.35, 0.24, 0, 0.26, 0.22, 0.28, trimM, true);
+    // Helmet dome + tactical rim + glowing visor slit
+    addPrim(torso, 'sphere', 0, 0.56, 0, 0.40, 0.36, 0.42, darkM, true);
+    addPrim(torso, 'box', 0, 0.56, -0.19, 0.30, 0.11, 0.10, visM, false);
+    if (!isBlue) {
+      addPrim(torso, 'box', 0, 0.75, 0, 0.10, 0.10, 0.34, redMat, true); // crimson ridge crest
+    } else if (role === 'Rifle') {
+      addPrim(torso, 'box', 0, 0.08, 0.24, 0.38, 0.46, 0.20, packMat, true); // assault backpack
+      addPrim(torso, 'cylinder', -0.16, 0.52, 0.26, 0.03, 0.56, 0.03, steelLight, false); // comms whip
+    }
+    // Articulated legs + boots
+    const legL = addPrim(torso, 'box', -0.15, -0.50, 0, 0.18, 0.56, 0.20, darkM, true);
+    const legR = addPrim(torso, 'box',  0.15, -0.50, 0, 0.18, 0.56, 0.20, darkM, true);
+
+    if (role === 'Shield') {
+      // Heavy ballistic tower shield w/ frame & viewport
+      addPrim(torso, 'box', 0.30, 0.02, -0.38, 0.76, 1.12, 0.12, steelMat, true);
+      addPrim(torso, 'box', 0.30, 0.02, -0.44, 0.64, 0.96, 0.04, blueDark, true);
+      addPrim(torso, 'box', 0.30, 0.30, -0.47, 0.44, 0.12, 0.04, visM, false);
+      addPrim(torso, 'box', 0.30, -0.48, -0.45, 0.72, 0.10, 0.08, steelLight, true);
+    } else if (role === 'Marksman') {
+      // Sniper cloak cape + long rail rifle w/ optical scope
+      addPrim(torso, 'box', 0, -0.02, 0.22, 0.54, 0.86, 0.08, cloakMat, true, 14, 0, 0);
+      addPrim(torso, 'box', 0.28, 0.05, -0.68, 0.10, 0.13, 1.56, steelMat, true);
+      addPrim(torso, 'box', 0.28, 0.16, -0.44, 0.08, 0.09, 0.34, visorBlue, false);
+    } else {
+      // Assault bullpup / SMG
+      addPrim(torso, 'box', 0.28, 0.05, -0.44, 0.11, 0.15, 0.84, steelMat, true);
+      addPrim(torso, 'box', 0.28, 0.08, -0.58, 0.04, 0.05, 0.36, isBlue ? blueTrim : redMat, false);
+    }
+    const muzzle = addPrim(torso, 'sphere', 0.28, 0.06, role === 'Marksman' ? -1.48 : -0.90, 0.28, 0.28, 0.42, muzzleMat, false);
+    muzzle.enabled = false;
+
+    const sel = new pc.Entity();
+    sel.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(0.84, 1.04, 32), selRingMat)], castShadows: false });
+    sel.setLocalPosition(0, 0.07, 0); sel.enabled = false; root.addChild(sel);
+    // Floating stun halo (enemies only!)
+    const stunRing = new pc.Entity();
+    stunRing.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(0.56, 0.72, 24), stunArcMat)], castShadows: false });
+    stunRing.setLocalPosition(0, 2.02, 0); stunRing.enabled = false; root.addChild(stunRing);
+    // Flat floating shield chevron badge for Half Cover
+    const covPip = addPrim(root, 'box', 0, 2.28, 0, 0.32, 0.28, 0.07, covPipMat, false, 0, 0, 0);
+    addPrim(covPip, 'box', 0, -0.55, 0, 0.56, 0.52, 1.0, covPipMat, false, 0, 0, 45);
+    covPip.enabled = false;
+
+    return { root, torso, legL, legR, muzzle, sel, stunRing, covPip, muzzleT: 0 };
+  }
+
+  // ---------- UNITS, DASHED WAYPOINT LINES, EMP & FX POOLS ----------
+  const DASH_COUNT = 8;
+  const blueUnits = MAP.blueSquad.map(u => {
+    const rig = buildUnit(true, u.role);
+    const destRing = new pc.Entity();
+    destRing.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(0.45, 0.62, 28), destMat)], castShadows: false });
+    destRing.enabled = false; app.root.addChild(destRing);
+    const dashes = Array.from({ length: DASH_COUNT }, () => {
+      const d = addPrim(app.root, 'box', 0, 0.09, 0, 0.14, 0.04, 0.55, dashMat, false);
+      d.enabled = false; return d;
+    });
+    return { cfg: u, rig, destRing, dashes, x: u.x, z: u.z, tx: u.x, tz: u.z, hp: u.hp, maxHp: u.hp, alive: true, fireCd: 0.2, inCover: false, selected: true, facing: -90, stride: 0 };
+  });
+  const redUnits = MAP.redSquad.map(u => {
+    const rig = buildUnit(false, 'Rifle');
+    return { cfg: u, rig, x: u.x, z: u.z, hp: u.hp, maxHp: u.hp, alive: true, fireCd: 0.5, inCover: false, stunTimer: 0, facing: 90 };
+  });
+
+  // Dual soft feathered EMP Disruption Wave + central flare canister + soft ion column + burst sparks!
+  const empGroup = new pc.Entity('EMPEffect'); empGroup.enabled = false; app.root.addChild(empGroup);
+  const empHalo = new pc.Entity();
+  empHalo.addComponent('render', { type: 'plane', material: empGlowMat, castShadows: false, receiveShadows: false });
+  empHalo.setLocalPosition(0, 0.06, 0); empGroup.addChild(empHalo);
+  const empOuter = new pc.Entity();
+  empOuter.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(0.88, 0.99, 64), empOuterMat)], castShadows: false });
+  empGroup.addChild(empOuter);
+  const empInner = new pc.Entity();
+  empInner.addComponent('render', { meshInstances: [new pc.MeshInstance(makeRingMesh(0.46, 0.54, 56), empInnerMat)], castShadows: false });
+  empInner.setLocalPosition(0, 0.03, 0); empGroup.addChild(empInner);
+  const empCanister = addPrim(empGroup, 'cylinder', 0, 0.36, 0, 0.42, 0.68, 0.42, steelLight, false);
+  const empCore = addPrim(empGroup, 'sphere', 0, 0.72, 0, 0.52, 0.52, 0.52, empInnerMat, false);
+  const empBeam = addPrim(empGroup, 'cylinder', 0, 3.8, 0, 0.46, 7.2, 0.46, empBeamMat, false);
+
+  // Tracer & hit spark pools
+  const tracers = Array.from({ length: 48 }, () => {
+    const e = new pc.Entity(); e.enabled = false; app.root.addChild(e);
+    addPrim(e, 'box', 0, 0, 0, 0.14, 0.11, 1.45, bTracerMat, false);
+    return { e, active: false, x: 0, z: 0, tx: 0, tz: 0, t: 0, dur: 0.18, isRed: false };
+  });
+  const sparks = Array.from({ length: 24 }, () => {
+    const e = addPrim(app.root, 'box', 0, 0, 0, 0.14, 0.14, 0.14, sparkMat, false);
+    e.enabled = false;
+    return { e, active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, t: 0, dur: 0.28 };
+  });
+  function spawnTracer(x, z, tx, tz, isRed) {
+    const s = tracers.find(p => !p.active); if (!s) return;
+    s.active = true; s.x = x; s.z = z; s.tx = tx; s.tz = tz; s.t = 0; s.dur = 0.20; s.isRed = isRed;
+    s.e.children[0].render.material = isRed ? rTracerMat : bTracerMat;
+    s.e.enabled = true; s.e.setPosition(x, 1.12, z);
+    s.e.setEulerAngles(0, Math.atan2(-(tx - x), -(tz - z)) * 57.2958, 0);
+  }
+  function spawnEmpBurst(x, z) {
+    for (let k = 0; k < 16; k++) {
+      const sp = sparks.find(p => !p.active); if (!sp) break;
+      const ang = (k / 16) * Math.PI * 2 + Math.random() * 0.25, spd = 5.0 + Math.random() * 6.0;
+      sp.active = true; sp.x = x; sp.y = 0.65; sp.z = z;
+      sp.vx = Math.cos(ang) * spd; sp.vy = 2.8 + Math.random() * 3.2; sp.vz = Math.sin(ang) * spd;
+      sp.t = 0; sp.dur = 0.45 + Math.random() * 0.18;
+      sp.e.render.material = empInnerMat; sp.e.enabled = true; sp.e.setPosition(x, sp.y, z);
+    }
+  }
+  function spawnSparks(x, z) {
+    for (let k = 0; k < 4; k++) {
+      const sp = sparks.find(p => !p.active); if (!sp) break;
+      const ang = Math.random() * Math.PI * 2, spd = 2.0 + Math.random() * 3.5;
+      sp.active = true; sp.x = x; sp.y = 1.12; sp.z = z;
+      sp.vx = Math.cos(ang) * spd; sp.vy = 2.5 + Math.random() * 2.5; sp.vz = Math.sin(ang) * spd;
+      sp.t = 0; sp.dur = 0.25 + Math.random() * 0.12;
+      sp.e.render.material = sparkMat; sp.e.enabled = true; sp.e.setPosition(x, sp.y, z);
+    }
+  }
+
+  // ---------- GAME STATE ----------
+  const game = {
+    mode: 'title', elapsed: 0, worldTime: 0, empCharges: 2, empCd: 0,
+    empVisual: 0, empX: 0, empZ: 0, empR: 1.0,
+    activeOrderLabel: 'All Units Selected',
+    camOverride: null,
+  };
+
+  function checkCover(x, z) {
+    return MAP.cover.some(c => Math.abs(x - c.x) <= c.w / 2 + 1.60 && Math.abs(z - c.z) <= c.d / 2 + 1.60);
+  }
+  function resetGame(mode = 'title') {
+    game.mode = mode; game.elapsed = 0; game.worldTime = 0; game.empCharges = 2; game.empCd = 0; game.empVisual = 0;
+    empGroup.enabled = false;
+    blueUnits.forEach((u, i) => {
+      u.x = u.cfg.x; u.z = u.cfg.z; u.tx = u.x; u.tz = u.z; u.hp = u.maxHp; u.alive = true;
+      u.fireCd = 0.28 + i * 0.14; u.inCover = checkCover(u.x, u.z); u.selected = true; u.facing = -90; u.stride = 0;
+      u.rig.root.enabled = true; u.rig.muzzle.enabled = false; u.rig.muzzleT = 0; u.destRing.enabled = false;
+      u.dashes.forEach(d => { d.enabled = false; });
+    });
+    redUnits.forEach((r, i) => {
+      r.x = r.cfg.x; r.z = r.cfg.z; r.hp = r.maxHp; r.alive = true; r.fireCd = 0.42 + i * 0.1;
+      r.stunTimer = 0; r.inCover = checkCover(r.x, r.z); r.rig.root.enabled = true; r.rig.muzzle.enabled = false; r.rig.muzzleT = 0;
+    });
+    flags.forEach(f => { f.owner = f.cfg.owner; f.prog = f.cfg.prog; updateFlagVisual(f); });
+    tracers.forEach(t => { t.active = false; t.e.enabled = false; });
+    sparks.forEach(s => { s.active = false; s.e.enabled = false; });
+    updateOverlay(); syncScene(0.016); updateHUD();
+  }
+  function updateFlagVisual(f) {
+    const m = f.owner === 'blue' ? flagBlueM : f.owner === 'red' ? flagRedM : flagNeuM;
+    f.clothPanels.forEach(p => { p.mesh.render.material = m; });
+    f.ring.render.meshInstances[0].material = m;
+  }
+  function selectSquad(modeIdx) {
+    if (modeIdx === -1) { blueUnits.forEach(u => { u.selected = u.alive; }); game.activeOrderLabel = 'All Units Selected'; }
+    else { blueUnits.forEach((u, i) => { u.selected = (i === modeIdx && u.alive); }); game.activeOrderLabel = blueUnits[modeIdx].cfg.name; }
+    sfxOrder(); updateHUD();
+  }
+  const FORM_OFFSETS = [[-1.6, -1.1], [0.8, 0.2], [-1.3, 1.5]];
+  function issueMove(wx, wz) {
+    const cx = Math.max(-21, Math.min(21, wx)), cz = Math.max(-14.5, Math.min(14.5, wz));
+    const sel = blueUnits.filter(u => u.alive && u.selected);
+    sel.forEach((u, i) => {
+      const [ox, oz] = sel.length > 1 ? FORM_OFFSETS[i % 3] : [0, 0];
+      let tx = Math.max(-21, Math.min(21, cx + ox));
+      let tz = Math.max(-14.5, Math.min(14.5, cz + oz));
+      // Keep formation cleanly off iron bridge handrails!
+      if (tx >= -7.5 && tx <= -0.9) {
+        [-7.2, 5.2].forEach(bz => {
+          if (Math.abs(tz - bz) < 2.6) tz = Math.max(bz - 1.35, Math.min(bz + 1.35, tz));
+        });
+      }
+      u.tx = tx; u.tz = tz;
+      u.destRing.enabled = (game.mode === 'playing'); u.destRing.setPosition(u.tx, 0.09, u.tz);
+    });
+    if (sel.length) sfxOrder();
+  }
+  function dropEMP(tx = null, tz = null) {
+    if (game.mode !== 'playing' || game.empCharges <= 0 || game.empCd > 0) return false;
+    let ex = tx, ez = tz;
+    if (ex === null || ez === null) {
+      const aliveReds = redUnits.filter(r => r.alive);
+      if (aliveReds.length) { ex = aliveReds[0].x; ez = aliveReds[0].z; } else { ex = 0; ez = 0; }
+    }
+    game.empCharges--; game.empCd = 4.0; game.empVisual = 3.5; game.empX = ex; game.empZ = ez; game.empR = 1.6;
+    empGroup.enabled = true; empGroup.setPosition(ex, 0.14, ez);
+    let stunned = 0;
+    redUnits.forEach(r => {
+      if (r.alive && Math.hypot(r.x - ex, r.z - ez) <= 9.8) { r.stunTimer = 3.5; stunned++; }
+    });
+    sfxEmp(); spawnEmpBurst(ex, ez); updateHUD(); return stunned >= 1;
+  }
+
+  function updateOverlay() {
+    document.body.classList.toggle('mode-title', game.mode === 'title');
+    document.body.classList.toggle('mode-end', game.mode === 'victory' || game.mode === 'defeat');
+    const ov = document.getElementById('overlay');
+    if (game.mode === 'playing') { ov.classList.add('hidden'); return; }
+    ov.classList.remove('hidden');
+    if (game.mode === 'title') {
+      document.getElementById('ov-kicker').textContent = '3-Specialist Squad · Sandbag Cover · EMP Flanks · 3 Relays';
+      document.getElementById('ov-kicker').style.color = '#d4a64a';
+      document.getElementById('ov-title').textContent = 'IRON BASTION';
+      document.getElementById('ov-sub').textContent = 'Command Vanguard, Bastion, and Lance across a sunlit alpine concrete crossing. Use sandbag barricades for Half Cover (-45% dmg), trigger F to drop an EMP disruption flare on enemy defenders, and secure Alpha, Bravo, and Charlie to hold the sector.';
+      document.getElementById('btn-start').textContent = 'Deploy Squad';
+    } else if (game.mode === 'victory') {
+      const bAlive = blueUnits.filter(u => u.alive).length, rAlive = redUnits.filter(r => r.alive).length;
+      const bFlags = flags.filter(f => f.owner === 'blue').length;
+      document.getElementById('ov-kicker').textContent = `Alpine Crossing Held · ${bFlags}/3 Relays Blue · ${4 - rAlive}/4 Hostiles Cleared`;
+      document.getElementById('ov-kicker').style.color = '#6ef5bf';
+      document.getElementById('ov-title').textContent = `SECTOR SECURED · ${game.elapsed.toFixed(1)}s`;
+      document.getElementById('ov-sub').textContent = `Squad surviving: ${bAlive}/3 · EMP flares left: ${game.empCharges}/2 · Flags held: ${bFlags}/3. Press R to redeploy and test another flank.`;
+      document.getElementById('btn-start').textContent = 'Redeploy';
+    } else {
+      document.getElementById('ov-kicker').textContent = 'Squad Lost · Crossing Overrun';
+      document.getElementById('ov-kicker').style.color = '#ff8e7a';
+      document.getElementById('ov-title').textContent = 'SECTOR LOST';
+      document.getElementById('ov-sub').textContent = 'Press R to redeploy the squad with fresh EMP charges.';
+      document.getElementById('btn-start').textContent = 'Retry';
+    }
+  }
+
+  function simStep(dt) {
+    game.worldTime += dt;
+    // Gently scroll alpine creek foam downstream!
+    streamMat.diffuseMapOffset = new pc.Vec2(0, -(game.worldTime * 0.36) % 1);
+    streamMat.update();
+    flags.forEach((f, i) => {
+      f.clothPanels.forEach((p, k) => {
+        p.joint.setLocalEulerAngles(0, Math.sin(game.worldTime * 4.2 + i * 1.1 + k * 0.85) * (5 + k * 4.5), 0);
+      });
+    });
+    if (game.mode !== 'playing') { syncScene(dt); return; }
+
+    game.elapsed += dt;
+    if (game.empCd > 0) game.empCd = Math.max(0, game.empCd - dt);
+    if (game.empVisual > 0) {
+      game.empVisual = Math.max(0, game.empVisual - dt);
+      game.empR = Math.min(8.2, game.empR + dt * 15);
+      empHalo.setLocalScale(game.empR * 2.15, 1, game.empR * 2.15);
+      empOuter.setLocalScale(game.empR, 1, game.empR);
+      empInner.setLocalScale(game.empR * (0.85 + Math.sin(game.worldTime * 14) * 0.08), 1, game.empR * (0.85 + Math.sin(game.worldTime * 14) * 0.08));
+      empCore.setLocalScale(0.45 + Math.sin(game.worldTime * 18) * 0.14, 0.45 + Math.sin(game.worldTime * 18) * 0.14, 0.45 + Math.sin(game.worldTime * 18) * 0.14);
+      empGroup.enabled = (game.empVisual > 0);
+    }
+
+    // Blue Squad movement + combat
+    blueUnits.forEach(u => {
+      if (!u.alive) return;
+      if (u.rig.muzzleT > 0) { u.rig.muzzleT -= dt; u.rig.muzzle.enabled = u.rig.muzzleT > 0; }
+      const dx = u.tx - u.x, dz = u.tz - u.z, dist = Math.hypot(dx, dz);
+      if (dist > 0.25) {
+        const mv = Math.min(dist, u.cfg.speed * dt);
+        u.x += (dx / dist) * mv; u.z += (dz / dist) * mv;
+        u.facing = Math.atan2(-dx, -dz) * 57.2958; u.stride += mv * 2.2;
+      } else { u.destRing.enabled = false; }
+      u.inCover = checkCover(u.x, u.z);
+      u.fireCd -= dt;
+      if (u.fireCd <= 0) {
+        let best = null, bd = u.cfg.range;
+        redUnits.forEach(r => { if (r.alive) { const d = Math.hypot(r.x - u.x, r.z - u.z); if (d <= bd) { bd = d; best = r; } } });
+        if (best) {
+          u.fireCd = u.cfg.rate;
+          u.facing = Math.atan2(-(best.x - u.x), -(best.z - u.z)) * 57.2958;
+          const mult = best.inCover ? 0.65 : 1.0;
+          best.hp = Math.max(0, best.hp - u.cfg.dmg * mult);
+          u.rig.muzzle.enabled = true; u.rig.muzzleT = 0.08;
+          spawnTracer(u.x, u.z, best.x, best.z, false); spawnSparks(best.x, best.z); sfxShot(false);
+          if (best.hp <= 0) { best.alive = false; best.rig.root.enabled = false; }
+        }
+      }
+    });
+
+    // Red Defenders return fire (unless EMP-stunned!)
+    redUnits.forEach(r => {
+      if (!r.alive) return;
+      if (r.rig.muzzleT > 0) { r.rig.muzzleT -= dt; r.rig.muzzle.enabled = r.rig.muzzleT > 0; }
+      if (r.stunTimer > 0) { r.stunTimer = Math.max(0, r.stunTimer - dt); return; }
+      r.inCover = checkCover(r.x, r.z);
+      r.fireCd -= dt;
+      if (r.fireCd <= 0) {
+        let best = null, bd = r.cfg.range;
+        blueUnits.forEach(u => { if (u.alive) { const d = Math.hypot(u.x - r.x, u.z - r.z); if (d <= bd) { bd = d; best = u; } } });
+        if (best) {
+          r.fireCd = r.cfg.rate;
+          r.facing = Math.atan2(-(best.x - r.x), -(best.z - r.z)) * 57.2958;
+          const mult = best.inCover ? 0.55 : 1.0; // Half Cover -45% dmg
+          best.hp = Math.max(0, best.hp - r.cfg.dmg * mult);
+          r.rig.muzzle.enabled = true; r.rig.muzzleT = 0.08;
+          spawnTracer(r.x, r.z, best.x, best.z, true); spawnSparks(best.x, best.z); sfxShot(true);
+          if (best.hp <= 0) { best.alive = false; best.rig.root.enabled = false; best.destRing.enabled = false; best.dashes.forEach(d => { d.enabled = false; }); }
+        }
+      }
+    });
+
+    // Capture Flags
+    flags.forEach(f => {
+      const bNear = blueUnits.filter(u => u.alive && Math.hypot(u.x - f.cfg.x, u.z - f.cfg.z) < 4.5).length;
+      const rNear = redUnits.filter(r => r.alive && Math.hypot(r.x - f.cfg.x, r.z - f.cfg.z) < 4.5).length;
+      const old = f.owner;
+      if (bNear > rNear) f.prog = Math.min(1.0, f.prog + dt * 0.45 * (bNear - rNear));
+      else if (rNear > bNear) f.prog = Math.max(-1.0, f.prog - dt * 0.35 * (rNear - bNear));
+      f.owner = f.prog >= 0.99 ? 'blue' : f.prog <= -0.99 ? 'red' : 'neutral';
+      if (f.owner !== old) { updateFlagVisual(f); if (f.owner === 'blue') sfxCap(); }
+    });
+
+    // Tracers & impact sparks
+    tracers.forEach(t => {
+      if (!t.active) return;
+      t.t += dt; const u = Math.min(1, t.t / t.dur);
+      if (u >= 1) { t.active = false; t.e.enabled = false; return; }
+      t.e.setPosition(t.x + (t.tx - t.x) * u, 1.12, t.z + (t.tz - t.z) * u);
+    });
+    sparks.forEach(s => {
+      if (!s.active) return;
+      s.t += dt; if (s.t >= s.dur) { s.active = false; s.e.enabled = false; return; }
+      s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vy -= 11.0 * dt;
+      s.e.setPosition(s.x, Math.max(0.1, s.y), s.z);
+    });
+
+    // Win/Loss check
+    const rAlive = redUnits.filter(r => r.alive).length;
+    const bAlive = blueUnits.filter(u => u.alive).length;
+    const bFlags = flags.filter(f => f.owner === 'blue').length;
+    if (bFlags === 3 || rAlive === 0) {
+      game.mode = 'victory'; empGroup.enabled = false;
+      blueUnits.forEach(u => { u.destRing.enabled = false; u.dashes.forEach(d => { d.enabled = false; }); u.rig.muzzle.enabled = false; });
+      tracers.forEach(t => { t.active = false; t.e.enabled = false; });
+      sparks.forEach(s => { s.active = false; s.e.enabled = false; });
+      sfxWin(); updateOverlay();
+    } else if (bAlive === 0) {
+      game.mode = 'defeat'; empGroup.enabled = false;
+      tracers.forEach(t => { t.active = false; t.e.enabled = false; });
+      updateOverlay();
+    }
+    syncScene(dt); updateHUD();
+  }
+
+  function syncScene(dt) {
+    const playing = (game.mode === 'playing');
+    blueUnits.forEach(u => {
+      u.rig.root.setPosition(u.x, 0, u.z);
+      u.rig.root.setEulerAngles(0, u.facing, 0);
+      u.rig.sel.enabled = (playing && u.selected && u.alive);
+      u.rig.covPip.enabled = (playing && u.inCover && u.alive);
+      if (playing && u.inCover) u.rig.covPip.setEulerAngles(0, game.worldTime * 90, 0);
+      const dist = Math.hypot(u.tx - u.x, u.tz - u.z);
+      const sw = (playing && dist > 0.25) ? Math.sin(u.stride) * 28 : 0;
+      u.rig.legL.setLocalEulerAngles(sw, 0, 0); u.rig.legR.setLocalEulerAngles(-sw, 0, 0);
+      // Dashed tactical move line
+      const showLine = (playing && u.alive && u.selected && dist > 0.8);
+      if (showLine) {
+        const yaw = Math.atan2(-(u.tx - u.x), -(u.tz - u.z)) * 57.2958;
+        const n = Math.min(DASH_COUNT, Math.max(2, Math.floor(dist / 1.2)));
+        for (let k = 0; k < DASH_COUNT; k++) {
+          if (k < n) {
+            const frac = (k + 0.5) / n;
+            u.dashes[k].enabled = true;
+            u.dashes[k].setPosition(u.x + (u.tx - u.x) * frac, 0.09, u.z + (u.tz - u.z) * frac);
+            u.dashes[k].setEulerAngles(0, yaw, 0);
+          } else u.dashes[k].enabled = false;
+        }
+      } else {
+        u.dashes.forEach(d => { d.enabled = false; });
+      }
+      if (!playing) u.destRing.enabled = false;
+    });
+    redUnits.forEach(r => {
+      r.rig.root.setPosition(r.x, 0, r.z);
+      r.rig.root.setEulerAngles(0, r.facing, 0);
+      const stunned = (playing && r.alive && r.stunTimer > 0);
+      r.rig.stunRing.enabled = stunned;
+      if (stunned) {
+        const p = 1.0 + Math.sin(game.worldTime * 16) * 0.14;
+        r.rig.stunRing.setLocalScale(p, 1, p);
+      }
+      r.rig.covPip.enabled = (playing && r.alive && r.inCover && r.stunTimer <= 0);
+    });
+    if (game.camOverride) {
+      const c = game.camOverride;
+      camera.setPosition(c.pos[0], c.pos[1], c.pos[2]); camera.lookAt(c.look[0], c.look[1], c.look[2]); camera.camera.fov = c.fov || 42;
+    } else if (game.mode === 'title') {
+      camera.setPosition(-2.0, 16.4, 31.4); camera.lookAt(0, 2.2, -3.6); camera.camera.fov = 43;
+    } else if (game.mode === 'victory' || game.mode === 'defeat') {
+      camera.setPosition(3.5, 17.6, 32.0); camera.lookAt(0, 2.0, -3.4); camera.camera.fov = 43;
+    } else {
+      camera.setPosition(-1.0, 17.6, 32.2); camera.lookAt(0, 1.9, -3.2); camera.camera.fov = 43;
+    }
+  }
+
+  function updateHUD() {
+    const bAlive = blueUnits.filter(u => u.alive).length, rAlive = redUnits.filter(r => r.alive).length;
+    document.getElementById('st-blue').textContent = `${bAlive}/3`;
+    document.getElementById('st-red').textContent = `${rAlive}/4`;
+    document.getElementById('st-emp').textContent = game.empCharges;
+    document.getElementById('st-time').textContent = game.elapsed.toFixed(1).padStart(4, '0');
+    document.getElementById('hud-sub').textContent = game.mode === 'victory' ? 'Sector Secured · All Threats Cleared' : game.activeOrderLabel;
+    flags.forEach(f => {
+      const el = document.getElementById(`flag-${f.cfg.id}`);
+      el.className = `obj-pill ${f.owner === 'blue' ? 'blue' : f.owner === 'neutral' ? 'neutral' : ''}`;
+    });
+    document.getElementById('squad-bar').innerHTML = blueUnits.map((u, i) => `
+      <div class="sq-card ${u.selected ? 'sel' : ''} ${u.alive ? '' : 'dead'}" data-idx="${i}">
+        <div class="sq-head"><span>[${i+1}] ${u.cfg.name.split('-')[0]}</span><span>${Math.round(u.hp)}</span></div>
+        <div class="sq-role">${u.cfg.role}</div>
+        <div class="sq-hp"><i style="width:${(u.hp/u.maxHp)*100}%"></i></div>
+        <div class="sq-cov ${u.alive && u.inCover ? '' : 'open'}">${u.alive ? (u.inCover ? '● Half Cover' : 'Open Ground') : 'Down'}</div>
+      </div>`).join('');
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    if (game.mode !== 'playing') return;
+    ensureAudio();
+    const from = camera.camera.screenToWorld(e.clientX, e.clientY, camera.camera.nearClip);
+    const to = camera.camera.screenToWorld(e.clientX, e.clientY, camera.camera.farClip);
+    const dirY = to.y - from.y;
+    if (Math.abs(dirY) > 0.001) {
+      const t = -from.y / dirY;
+      issueMove(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t);
+    }
+  });
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+  document.getElementById('squad-bar').addEventListener('click', e => {
+    const card = e.target.closest('.sq-card');
+    if (card) selectSquad(Number(card.dataset.idx));
+  });
+  window.addEventListener('keydown', e => {
+    ensureAudio();
+    if (e.code === 'KeyR') resetGame('playing');
+    if (e.code === 'Enter' && game.mode !== 'playing') { resetGame('playing'); return; }
+    if (e.code === 'Digit1') selectSquad(0);
+    if (e.code === 'Digit2') selectSquad(1);
+    if (e.code === 'Digit3') selectSquad(2);
+    if (e.code === 'Digit4' || e.code === 'KeyA') selectSquad(-1);
+    if (e.code === 'KeyF') dropEMP();
+  });
+  document.getElementById('btn-start').addEventListener('click', () => { ensureAudio(); resetGame('playing'); });
+
+  window.__IRON__ = {
+    getState: () => ({
+      mode: game.mode, elapsed: game.elapsed, empCharges: game.empCharges, empActive: game.empVisual > 0,
+      blueAlive: blueUnits.filter(u => u.alive).length,
+      redAlive: redUnits.filter(r => r.alive).length,
+      redHpSum: Math.round(redUnits.reduce((s, r) => s + r.hp, 0)),
+      redStunned: redUnits.filter(r => r.alive && r.stunTimer > 0).length,
+      flagsBlue: flags.filter(f => f.owner === 'blue').length,
+      flags: flags.map(f => ({ id: f.cfg.id, owner: f.owner, prog: +f.prog.toFixed(2) })),
+      selected: blueUnits.filter(u => u.selected).map(u => u.cfg.id),
+      units: blueUnits.map(u => ({ id: u.cfg.id, x: +u.x.toFixed(2), z: +u.z.toFixed(2), hp: Math.round(u.hp), inCover: u.inCover, alive: u.alive })),
+    }),
+    start: () => resetGame('playing'),
+    restart: () => resetGame('playing'),
+    select: (i) => selectSquad(i),
+    move: (x, z) => issueMove(x, z),
+    emp: (x, z) => dropEMP(x, z),
+    setCam: (pos, look, fov) => { game.camOverride = pos ? { pos, look, fov } : null; syncScene(0.016); },
+    step: (sec) => { const n = Math.ceil(sec / 0.016); for (let i = 0; i < n; i++) simStep(0.016); },
+  };
+
+  resetGame('title');
+  app.on('update', dt => simStep(Math.min(0.05, dt)));
+  app.start();
+})();
+</script>
+</body>
+</html>

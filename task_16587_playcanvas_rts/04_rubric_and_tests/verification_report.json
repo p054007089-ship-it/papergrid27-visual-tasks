@@ -1,0 +1,27 @@
+{
+  "engine": "PlayCanvas 2.25.0 (MIT, offline bundled)",
+  "console_errors": 0,
+  "error_samples": [],
+  "real_ai_mode": "victory",
+  "real_ai_elapsed_sec": 8.65,
+  "real_ai_blue_alive": 3,
+  "real_ai_red_alive": 0,
+  "real_ai_flags_blue": 2,
+  "real_ai_emp_left": 1,
+  "checks": {
+    "playcanvas_loaded_title": true,
+    "squad_selection": true,
+    "move_order_executes": true,
+    "cover_bonus_activates": true,
+    "emp_disruption_stuns": true,
+    "combat_damages_hostiles": true,
+    "flag_capture_flips": true,
+    "enemy_elimination": true,
+    "sector_secured_victory": true,
+    "restart_resets_cleanly": true
+  },
+  "passed": 10,
+  "total": 10,
+  "all_passed": true,
+  "elapsed_s": 3.7
+}
