@@ -356,6 +356,26 @@
     g.beginPath(); g.arc(cx, cy, 164, 0, Math.PI * 2); g.stroke();
   }, true);
 
+  // Crisp dual concentric acoustic decoy ripple texture (NO flat yellow puddle!)
+  const rippleTex = makeCanvasTex(app.graphicsDevice, 512, (g, s) => {
+    g.clearRect(0, 0, s, s);
+    const cx = s / 2, cy = s / 2;
+    const rg = g.createRadialGradient(cx, cy, 40, cx, cy, 248);
+    rg.addColorStop(0.0, 'rgba(248, 198, 92, 0.0)');
+    rg.addColorStop(0.58, 'rgba(248, 198, 92, 0.05)');
+    rg.addColorStop(0.72, 'rgba(248, 206, 112, 0.24)');
+    rg.addColorStop(0.78, 'rgba(248, 198, 92, 0.04)');
+    rg.addColorStop(0.92, 'rgba(255, 214, 120, 0.65)');
+    rg.addColorStop(1.0, 'rgba(248, 198, 92, 0.0)');
+    g.fillStyle = rg; g.fillRect(0, 0, s, s);
+    g.strokeStyle = 'rgba(255, 224, 146, 0.92)'; g.lineWidth = 5;
+    g.beginPath(); g.arc(cx, cy, 232, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(248, 200, 96, 0.55)'; g.lineWidth = 3;
+    g.setLineDash([22, 14]);
+    g.beginPath(); g.arc(cx, cy, 174, 0, Math.PI * 2); g.stroke();
+    g.setLineDash([]);
+  }, true);
+
   // Crisp angled relay terminal HUD waveform screen texture
   function buildTermScreenTex(hacked = false) {
     return makeCanvasTex(app.graphicsDevice, 256, (g, s) => {
@@ -439,7 +459,10 @@
   const guardMat   = makeColorMat([0.44, 0.46, 0.52], 0.62, 0.56);
   const guardTrim  = makeColorMat([0.84, 0.42, 0.20], 0.35, 0.6, [0.76, 0.32, 0.12], 0.55);
   const coinMat    = makeColorMat([0.98, 0.76, 0.30], 0.95, 0.86, [1.0, 0.72, 0.25], 1.0);
-  const ringMat    = makeColorMat([0.98, 0.78, 0.36], 0.0, 0.8, [0.98, 0.78, 0.36], 1.4, 0.50);
+  const ringMat    = new pc.StandardMaterial();
+  ringMat.diffuseMap = rippleTex; ringMat.emissiveMap = rippleTex; ringMat.opacityMap = rippleTex; ringMat.opacityMapChannel = 'a';
+  ringMat.emissive = new pc.Color(1,1,1); ringMat.emissiveIntensity = 1.25;
+  ringMat.blendType = pc.BLEND_NORMAL; ringMat.depthWrite = false; ringMat.cull = pc.CULLFACE_NONE; ringMat.update();
   const glassVitMat = makeColorMat([0.76, 0.88, 1.0], 0.0, 0.98, [0.38, 0.58, 0.84], 0.10, 0.14);
   const marbleMat  = makeColorMat([0.86, 0.83, 0.77], 0.05, 0.48);
   const sconceMat  = makeColorMat([1.0, 0.76, 0.38], 0.0, 0.8, [1.0, 0.74, 0.34], 1.75);
@@ -499,19 +522,21 @@
   app.root.addChild(exfilEnt);
   const exfilBeam = addCyl('ExfilBeam', LVL.extraction.x, 2.4, LVL.extraction.z, 2.4, 4.8, 2.4, makeColorMat([0.22, 0.86, 0.60], 0, 0.5, [0.22, 0.86, 0.60], 0.6, 0.045), false);
 
-  // Relay Terminal (East — crisp angled console monitor + subtle floor ring, ZERO green wall blowout!)
+  // Relay Terminal (East — angled front-facing console monitor + crisp status beacon strip!)
   addBox('TermBase', LVL.terminal.x, 0.48, LVL.terminal.z, 0.62, 0.96, 0.52, darkMetal, true);
   addBox('TermTrim', LVL.terminal.x, 0.97, LVL.terminal.z, 0.68, 0.05, 0.58, brassMat, true);
-  const termFrame = addBox('TermFrame', LVL.terminal.x - 0.14, 1.22, LVL.terminal.z, 0.72, 0.50, 0.09, darkMetal, true);
-  termFrame.setLocalEulerAngles(-22, -45, 0);
+  const termBeaconMat = makeColorMat([0.96, 0.64, 0.18], 0.0, 0.85, [0.96, 0.64, 0.18], 2.2);
+  addBox('TermBeacon', LVL.terminal.x, 1.56, LVL.terminal.z, 0.64, 0.09, 0.12, termBeaconMat, false);
+  const termFrame = addBox('TermFrame', LVL.terminal.x - 0.06, 1.24, LVL.terminal.z + 0.06, 0.76, 0.52, 0.09, darkMetal, true);
+  termFrame.setLocalEulerAngles(-24, -18, 0);
   const termScreen = new pc.Entity('TermScreen');
   termScreen.addComponent('render', { type: 'plane', material: termScrMat, castShadows: false });
   termFrame.addChild(termScreen);
   termScreen.setLocalPosition(0, 0, 0.052);
   termScreen.setLocalEulerAngles(90, 0, 0);
-  termScreen.setLocalScale(0.62, 1, 0.40);
-  const termRingMat = makeColorMat([0.96, 0.68, 0.24], 0, 0.8, [0.96, 0.68, 0.24], 0.95, 0.16);
-  const termRing = addCyl('TermRing', LVL.terminal.x, 0.02, LVL.terminal.z, 2.0, 0.015, 2.0, termRingMat, false);
+  termScreen.setLocalScale(0.66, 1, 0.42);
+  const termRingMat = makeColorMat([0.96, 0.68, 0.24], 0, 0.8, [0.96, 0.68, 0.24], 1.05, 0.22);
+  const termRing = addCyl('TermRing', LVL.terminal.x, 0.02, LVL.terminal.z, 2.1, 0.015, 2.1, termRingMat, false);
 
   // Laser Gate (North Vault Entrance)
   addBox('LaserPostL', LVL.laserGate.x - LVL.laserGate.width / 2, 1.05, LVL.laserGate.z, 0.26, 2.1, 0.36, darkMetal, true);
@@ -751,6 +776,9 @@
     termScrMat.diffuseMap = termTexArmed;
     termScrMat.emissiveMap = termTexArmed;
     termScrMat.update();
+    termBeaconMat.diffuse.set(0.96, 0.64, 0.18);
+    termBeaconMat.emissive.set(0.96, 0.64, 0.18);
+    termBeaconMat.update();
     termRingMat.diffuse.set(0.96, 0.68, 0.24);
     termRingMat.emissive.set(0.96, 0.68, 0.24);
     termRingMat.update();
@@ -819,7 +847,11 @@
     tz = game.pz + Math.cos(game.pyaw) * actual;
 
     const coinEnt = addCyl('DecoyCoin', game.px, 1.0, game.pz, 0.24, 0.05, 0.24, coinMat, false);
-    const ringEnt = addCyl('NoiseRing', tx, 0.04, tz, 0.5, 0.02, 0.5, ringMat, false);
+    const ringEnt = new pc.Entity('NoiseRing');
+    ringEnt.addComponent('render', { type: 'plane', material: ringMat, castShadows: false, receiveShadows: false });
+    ringEnt.setPosition(tx, 0.048, tz);
+    ringEnt.setLocalScale(0.6, 1, 0.6);
+    app.root.addChild(ringEnt);
     ringEnt.enabled = false;
     fxList.push({ type: 'coin', ent: coinEnt, ring: ringEnt, sx: game.px, sz: game.pz, tx, tz, t: 0, landed: false });
   }
@@ -834,6 +866,9 @@
       termScrMat.diffuseMap = termTexHack;
       termScrMat.emissiveMap = termTexHack;
       termScrMat.update();
+      termBeaconMat.diffuse.set(0.22, 0.94, 0.64);
+      termBeaconMat.emissive.set(0.22, 0.94, 0.64);
+      termBeaconMat.update();
       termRingMat.diffuse.set(0.24, 0.90, 0.62);
       termRingMat.emissive.set(0.24, 0.90, 0.62);
       termRingMat.update();
@@ -939,8 +974,8 @@
           }
         } else {
           fx.rt += dt;
-          const s = 0.6 + fx.rt * 7.8;
-          fx.ring.setLocalScale(s, 0.02, s);
+          const s = 0.7 + fx.rt * 7.8;
+          fx.ring.setLocalScale(s, 1, s);
           if (fx.rt > 1.35) {
             fx.ent.destroy(); fx.ring.destroy();
             fxList.splice(i, 1);
